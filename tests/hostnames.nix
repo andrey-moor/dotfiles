@@ -13,6 +13,7 @@ let
     if hostName == name then
       "ok ${name}"
     else
-      throw "FAIL host ${name} sets networking.hostName = \"${hostName}\"";
+      # toJSON prints a missing hostName as null instead of failing to coerce it.
+      throw "FAIL host ${name} sets networking.hostName = ${builtins.toJSON hostName}";
 in
 lib.concatStringsSep "\n" (lib.mapAttrsToList check hosts)
