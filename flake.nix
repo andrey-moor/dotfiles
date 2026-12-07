@@ -166,14 +166,19 @@
         default = import ./shell.nix { pkgs = mkPkgs system; };
       });
 
-      # The theme test throws while it is evaluated, so CI's
+      # Each test throws while it is evaluated, so CI's
       # `nix flake check --no-build` runs it without building anything.
-      checks = forAllSystems (system: {
-        theme =
-          let
-            pkgs = mkPkgs system;
-          in
-          pkgs.writeText "theme-test" (import ./tests/theme.nix { inherit pkgs; });
-      });
+      checks = forAllSystems (
+        system:
+        let
+          pkgs = mkPkgs system;
+          inherit (inputs) self;
+        in
+        {
+          theme = pkgs.writeText "theme-test" (import ./tests/theme.nix { inherit pkgs; });
+          imports = pkgs.writeText "imports-test" (import ./tests/imports.nix { inherit lib self user; });
+          hostnames = pkgs.writeText "hostnames-test" (import ./tests/hostnames.nix { inherit lib self; });
+        }
+      );
     };
 }
