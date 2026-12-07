@@ -43,11 +43,7 @@ fmt:
 # Check formatting + run statix/deadnix/shellcheck/actionlint (same gate as CI)
 [group('nix')]
 lint:
-    nix fmt -- --check $(git ls-files '*.nix')
-    nix run --inputs-from . nixpkgs#statix -- check .
-    nix run --inputs-from . nixpkgs#deadnix -- --fail
-    nix run --inputs-from . nixpkgs#shellcheck -- -S warning $(git ls-files scripts)
-    nix run --inputs-from . nixpkgs#actionlint -- -ignore SC2046
+    scripts/lint
 
 # Check flake
 [group('nix')]
