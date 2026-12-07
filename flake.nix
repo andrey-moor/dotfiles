@@ -105,31 +105,35 @@
       ];
     in
     {
-      # macOS workstation
-      darwinConfigurations.behemoth =
+      # Macs: nix-darwin with home-manager as a darwin module. A new Mac is
+      # one line here plus its hosts/<name>/default.nix.
+      darwinConfigurations =
         let
           system = "aarch64-darwin";
           pkgs = mkPkgs system;
           dotfilesDir = "/Users/andreym/Documents/dotfiles";
+          mkDarwin =
+            hostModule:
+            darwin.lib.darwinSystem {
+              inherit system;
+              specialArgs = { inherit inputs dotfilesDir; };
+              modules = [
+                { nixpkgs.pkgs = lib.mkDefault pkgs; }
+                home-manager.darwinModules.home-manager
+                {
+                  home-manager.useGlobalPkgs = true;
+                  home-manager.useUserPackages = true;
+                  home-manager.extraSpecialArgs = { inherit inputs dotfilesDir; };
+                  home-manager.sharedModules = homeBase;
+                }
+                inputs.determinate.darwinModules.default
+                inputs.nix-homebrew.darwinModules.nix-homebrew
+                hostModule
+              ];
+            };
         in
-        darwin.lib.darwinSystem {
-          inherit system;
-
-          specialArgs = { inherit inputs dotfilesDir; };
-
-          modules = [
-            { nixpkgs.pkgs = lib.mkDefault pkgs; }
-            home-manager.darwinModules.home-manager
-            {
-              home-manager.useGlobalPkgs = true;
-              home-manager.useUserPackages = true;
-              home-manager.extraSpecialArgs = { inherit inputs dotfilesDir; };
-              home-manager.sharedModules = homeBase;
-            }
-            inputs.determinate.darwinModules.default
-            inputs.nix-homebrew.darwinModules.nix-homebrew
-            ./hosts/behemoth
-          ];
+        {
+          behemoth = mkDarwin ./hosts/behemoth;
         };
 
       # x86_64 Arch Linux workstation (standalone home-manager)
