@@ -1,5 +1,12 @@
-# Default host (override with: just --set host myhost switch)
-host := "behemoth"
+# Default host: this machine's short host name (override with: just --set host myhost switch)
+host := `hostname -s`
+
+# Prints the flake output that holds the host: darwin, nixos or home.
+kind := "nix eval --raw --impure --expr 'let f = builtins.getFlake (toString ./.); h = \"" + host + "\"; in if f ? darwinConfigurations.${h} then \"darwin\" else if f ? nixosConfigurations.${h} then \"nixos\" else if f ? homeConfigurations.${h} then \"home\" else throw \"flake.nix has no host named ${h}\"'"
+
+# Stops a switch when the host's kind does not match the running system.
+# darwin needs macOS, nixos and home need Linux.
+platform-guard := 'case "$kind:$(uname)" in darwin:Darwin | nixos:Linux | home:Linux) ;; *) echo "' + host + ' is a $kind host and cannot be applied on $(uname)" >&2; exit 1 ;; esac'
 
 # Show available commands
 default:
@@ -7,30 +14,75 @@ default:
 
 # On a Mac without `just` yet: nix develop --command just bootstrap
 
-# Bootstrap nix-darwin (first-time setup only)
+# First-time setup on a machine that has Nix but not this configuration yet
 bootstrap:
-    nix build .#darwinConfigurations.{{host}}.system
-    sudo ./result/sw/bin/darwin-rebuild switch --flake .#{{host}}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    kind=$({{kind}})
+    {{platform-guard}}
+    case "$kind" in
+      darwin)
+        nix build .#darwinConfigurations.{{host}}.system
+        sudo ./result/sw/bin/darwin-rebuild switch --flake .#{{host}} ;;
+      nixos)
+        sudo nixos-rebuild switch --flake .#{{host}} ;;
+      home)
+        nix build .#homeConfigurations.{{host}}.activationPackage
+        HOME_MANAGER_BACKUP_EXT=backup ./result/activate ;;
+    esac
 
 # Build, show which packages change, then apply
 switch:
     #!/usr/bin/env bash
     set -euo pipefail
+    kind=$({{kind}})
+    {{platform-guard}}
     # nh is installed by this config. The plain command covers a system that
     # does not have it yet.
-    if command -v nh >/dev/null; then
-      nh darwin switch --hostname {{host}} .
-    else
-      sudo darwin-rebuild switch --flake .#{{host}}
-    fi
+    case "$kind" in
+      darwin)
+        if command -v nh >/dev/null; then
+          nh darwin switch --hostname {{host}} .
+        else
+          sudo darwin-rebuild switch --flake .#{{host}}
+        fi ;;
+      nixos)
+        if command -v nh >/dev/null; then
+          nh os switch --hostname {{host}} .
+        else
+          sudo nixos-rebuild switch --flake .#{{host}}
+        fi ;;
+      home)
+        nix build .#homeConfigurations.{{host}}.activationPackage
+        HOME_MANAGER_BACKUP_EXT=backup ./result/activate ;;
+    esac
 
 # Apply without the change summary
 switch-plain:
-    sudo darwin-rebuild switch --flake .#{{host}}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    kind=$({{kind}})
+    {{platform-guard}}
+    case "$kind" in
+      darwin)
+        sudo darwin-rebuild switch --flake .#{{host}} ;;
+      nixos)
+        sudo nixos-rebuild switch --flake .#{{host}} ;;
+      home)
+        nix build .#homeConfigurations.{{host}}.activationPackage
+        HOME_MANAGER_BACKUP_EXT=backup ./result/activate ;;
+    esac
 
 # Build without applying (creates ./result symlink)
 build:
-    nix build .#darwinConfigurations.{{host}}.system
+    #!/usr/bin/env bash
+    set -euo pipefail
+    kind=$({{kind}})
+    case "$kind" in
+      darwin) nix build .#darwinConfigurations.{{host}}.system ;;
+      nixos) nix build .#nixosConfigurations.{{host}}.config.system.build.toplevel ;;
+      home) nix build .#homeConfigurations.{{host}}.activationPackage ;;
+    esac
 
 # Update all flake inputs
 update:
@@ -125,6 +177,6 @@ gateway-logs:
 hm-build linux-host:
     nix build '.#homeConfigurations.{{linux-host}}.activationPackage'
 
-# Build rocinante config locally (cross-compile check)
+# List what building rocinante's config would build or fetch (dry run, builds nothing)
 rocinante-build:
     nix build '.#homeConfigurations.rocinante.activationPackage' --dry-run
