@@ -1,8 +1,10 @@
 # home/linux/desktop/idle.nix -- hypridle
 #
-# Lock at 10 min, screen off at 20 min (DPMS is best effort), lock
-# before sleep. 1Password is not locked on screen lock, on purpose: that
-# caused SSH-agent re-auth churn on the previous machine.
+# Lock at 10 min, lock before sleep. No screen-off listener: the desktop is
+# a headless output that wayvnc captures, with no panel to switch off, and
+# switching it off can stop the VNC picture. 1Password is not locked on screen
+# lock, on purpose: that caused SSH-agent re-auth churn on the previous
+# machine.
 {
   config,
   lib,
@@ -39,11 +41,6 @@ in
         {
           timeout = 600;
           on-timeout = lock;
-        }
-        {
-          timeout = 1200;
-          on-timeout = dpms "off";
-          on-resume = dpms "on";
         }
       ];
     };

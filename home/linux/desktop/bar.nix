@@ -1,8 +1,8 @@
 # home/linux/desktop/bar.nix -- waybar
 #
 # Workspaces, window title, clock, tray, pulseaudio, network, cpu, memory. No
-# battery or backlight on a VM. Colours come from the theme as CSS variables,
-# so a theme switch needs no CSS edit.
+# battery or backlight on a desktop machine reached over VNC. Colours come
+# from the theme as CSS variables, so a theme switch needs no CSS edit.
 {
   config,
   lib,
