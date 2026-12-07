@@ -4,8 +4,8 @@
 # initrd image per generation. The keys are made on the machine, not stored in
 # the repo:
 #
-#   1. The install writes unsigned images (allowUnsigned follows
-#      autoGenerateKeys).
+#   1. The install writes unsigned images (allowUnsigned, keysEnrolled
+#      below).
 #   2. On the first boot generate-sb-keys runs `sbctl create-keys` into
 #      pkiBundle. prepare-sb-auto-enroll then puts the signed key variables
 #      on the ESP, signs everything on the ESP, and reboots.
@@ -21,6 +21,14 @@
 
 { pkgs, inputs, ... }:
 
+let
+  # false until the keys exist on the machine. While false, lanzaboote may
+  # write unsigned images to the ESP, which the install and the first boot
+  # need. Set it to true in Phase 3 of the README, once `sbctl status` shows
+  # the keys enrolled. From then on a generation that cannot be signed fails
+  # the switch instead of landing on the ESP unsigned.
+  keysEnrolled = false;
+in
 {
   imports = [ inputs.lanzaboote.nixosModules.lanzaboote ];
 
@@ -29,6 +37,11 @@
 
   boot.lanzaboote = {
     enable = true;
+    # Its default follows autoGenerateKeys and would stay true for good.
+    allowUnsigned = !keysEnrolled;
+    # A kernel and an initrd per generation on the 2 GiB ESP
+    # (./disko.nix). Without a limit, the daily upgrade fills it.
+    configurationLimit = 10;
     # Where sbctl keeps the keys.
     pkiBundle = "/var/lib/sbctl";
     # No kernel command line editing at the boot menu. It defaults to on,

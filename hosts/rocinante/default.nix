@@ -70,6 +70,16 @@ in
     lib.optional (!hasPasswordSecret)
       "rocinante has no login password yet: create secrets/rocinante.yaml and set hasPasswordSecret in hosts/rocinante/default.nix (README, Secrets).";
 
+  # system.autoUpgrade (modules/nixos/base.nix) adds a generation a day.
+  # Old generations go after 30 days, and lanzaboote keeps 10 on the ESP
+  # (./secureboot.nix). persistent catches up after a missed run.
+  nix.gc = {
+    automatic = true;
+    dates = "weekly";
+    options = "--delete-older-than 30d";
+    persistent = true;
+  };
+
   home-manager.users.${user}.modules.linux.wayvnc.passwordFile =
     config.sops.secrets."wayvnc-rocinante".path;
 
