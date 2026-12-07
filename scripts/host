@@ -14,6 +14,12 @@
 # This machine's name is `uname -n` up to the first dot. The lookup reads the
 # flake as git+file, so it sees tracked files only, like `nix build .#...`.
 # It runs under macOS's own bash 3.2 on a new Mac.
+#
+# A host can be both nixos and home while its machine moves from a foreign
+# Linux to NixOS. Then HOST_KIND=nixos or HOST_KIND=home picks one. Without
+# it, a machine that runs NixOS picks nixos and any other machine picks home.
+# "Runs NixOS" means /etc/NIXOS exists. HOST_NIXOS_MARKER names another file
+# to test instead, for trying the choice on any machine.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -50,18 +56,40 @@ name() {
 
 kind() {
   local found
+  # Every kind that has the host, space separated, for example "nixos home".
   found=$(HOST_NAME="$1" flake_eval '
-    if f ? darwinConfigurations.${h} then "darwin"
-    else if f ? nixosConfigurations.${h} then "nixos"
-    else if f ? homeConfigurations.${h} then "home"
-    else ""')
+    builtins.concatStringsSep " " (
+      builtins.filter (k: f ? "${k}Configurations".${h}) [ "darwin" "nixos" "home" ]
+    )')
   if [ -z "$found" ]; then
     die "flake.nix has no host named \"$1\". Known hosts:
 $(known)
 Pick one with: just --set host <name> <recipe>
 On a machine without just: scripts/bootstrap <name>"
   fi
-  printf '%s\n' "$found"
+  case "$found" in
+    *" "*) pick "$1" "$found" ;;
+    *) printf '%s\n' "$found" ;;
+  esac
+}
+
+# pick <host> <kinds>: choose one of several kinds, as the header describes
+pick() {
+  local host=$1 found=$2
+  if [ -n "${HOST_KIND:-}" ]; then
+    case " $found " in
+      *" $HOST_KIND "*) printf '%s\n' "$HOST_KIND" ;;
+      *) die "HOST_KIND=$HOST_KIND, but $host is only: $found" ;;
+    esac
+  elif [ "$found" = "nixos home" ]; then
+    if [ -e "${HOST_NIXOS_MARKER:-/etc/NIXOS}" ]; then
+      printf 'nixos\n'
+    else
+      printf 'home\n'
+    fi
+  else
+    die "$host is in several outputs ($found). Pick one with HOST_KIND."
+  fi
 }
 
 # known: one line per kind that has hosts, for example "  darwin: behemoth"
