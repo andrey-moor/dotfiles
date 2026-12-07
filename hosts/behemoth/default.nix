@@ -58,7 +58,7 @@ in
     casks = [
       # Development
       "ghostty"
-      "cursor"
+      "grok-build-app" # Cursor, renamed upstream in 2026-12
       # Browsers
       "google-chrome"
       "firefox"
