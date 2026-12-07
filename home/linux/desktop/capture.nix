@@ -1,7 +1,7 @@
 # home/linux/desktop/capture.nix -- screenshots, colour picker, screen recording
 #
 # grim + slurp select, satty annotates and copies, hyprpicker picks a colour,
-# wf-recorder records with CPU encoding because vmwgfx has no video encoder.
+# wf-recorder records with CPU encoding.
 { pkgs, ... }:
 let
   tool =

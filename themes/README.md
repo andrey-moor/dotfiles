@@ -1,7 +1,8 @@
 # themes/
 
 Theme data, read by `lib/theme.nix`. A theme is a directory name, so switching
-the desktop palette is one word in `hosts/stargazer/default.nix` plus a rebuild.
+the desktop palette is one word in the NixOS host file
+(`modules.nixos.desktop.theme.name`) plus a rebuild.
 
 ## Source
 

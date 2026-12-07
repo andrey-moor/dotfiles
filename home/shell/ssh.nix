@@ -119,12 +119,6 @@ with lib;
           User = "andreym";
           ForwardAgent = "yes";
         };
-
-        # Stargazer - Linux VM (VMware Fusion)
-        "stargazer" = {
-          User = "andreym";
-          ForwardAgent = "yes";
-        };
       };
     };
   };

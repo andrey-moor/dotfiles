@@ -7,7 +7,7 @@
 # colour or program name is written in Lua.
 #
 # Config format: Lua only. hyprlang (.conf) is deprecated since 0.55 and goes
-# away in 0.57, the version modules/nixos/vmware-guest.nix pins.
+# away in 0.57.
 #
 # Sources (read against v0.56.2 on 2026-09-02, before the move to 0.57.2):
 #   - https://hypr.land/news/26_lua/ -- "if you don't have a hyprland.lua config
@@ -49,9 +49,7 @@ let
   # home/linux/desktop/launcher.nix, which also keeps fuzzel as the fallback.
   launcher = "vicinae toggle";
 
-  # `monitor` stays the hyprlang 4-field `output,mode,position,scale` line: it
-  # is the shape vm-guest.nix's resize follower re-emits, so one option feeds
-  # both.
+  # `monitor` stays the hyprlang 4-field `output,mode,position,scale` line.
   monitorFields = splitString "," cfg.monitor;
 
   themeData = (import ../../lib/theme.nix { inherit pkgs; }) cfg.theme.name;
@@ -168,7 +166,7 @@ in
     greeting = mkOption {
       type = types.nullOr types.str;
       default = null;
-      description = "Text tuigreet shows above the login box. The fire drill host uses it to say that its console accepts no login.";
+      description = "Text tuigreet shows above the login box.";
     };
   };
 
@@ -193,8 +191,7 @@ in
       };
     };
 
-    # Retina through Fusion hands the guest 2x pixels, so the cursor follows the
-    # monitor scale. Any other scale keeps the theme module's 24.
+    # A 2x monitor scale gets a larger cursor. Any other scale keeps the theme module's 24.
     modules.nixos.desktop.theme.cursorSize = mkDefault (
       if elemAt monitorFields 3 == "2" then 32 else 24
     );
@@ -212,10 +209,9 @@ in
     };
 
     # NumLock on for the text consoles. tuigreet runs on tty1, where NumLock is
-    # off by default, while input.lua turns it on inside the session. A Hello
-    # PIN typed on the numeric keypad then works at the lock screen and fails
-    # at the greeter, and three failures force a YubiKey sign-in and a new PIN
-    # (two were lost this way on 2026-11-16).
+    # off by default, while input.lua turns it on inside the session. Digits
+    # typed on the numeric keypad would then work at the lock screen and fail
+    # at the greeter.
     systemd.services.console-numlock = {
       description = "NumLock on for the text consoles";
       wantedBy = [ "multi-user.target" ];

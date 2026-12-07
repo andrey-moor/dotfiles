@@ -7,8 +7,8 @@
 {
   # imv and mpv are not listed here: their programs.* modules below install
   # the packages, and mpv's wraps it once scripts are added. 1Password comes
-  # from programs._1password-gui in hosts/stargazer/common.nix, which also
-  # installs the browser-support wrapper and the polkit policy.
+  # from programs._1password-gui in the NixOS host file, which also installs
+  # the browser-support wrapper and the polkit policy.
   home.packages = with pkgs; [
     lazydocker # the Docker TUI the key map binds
     obsidian

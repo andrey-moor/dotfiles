@@ -1,6 +1,6 @@
 # home/linux/desktop/idle.nix -- hypridle
 #
-# Lock at 10 min, screen off at 20 min (DPMS is best effort on vmwgfx), lock
+# Lock at 10 min, screen off at 20 min (DPMS is best effort), lock
 # before sleep. 1Password is not locked on screen lock, on purpose: that
 # caused SSH-agent re-auth churn on the previous machine.
 {

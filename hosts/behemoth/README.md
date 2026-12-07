@@ -77,7 +77,6 @@ From then on, `just switch` applies changes. Only the owner runs it.
 
 | App | Why manual | Where |
 |---|---|---|
-| VMware Fusion | No Homebrew cask. The download needs a Broadcom account. | support.broadcom.com. `hosts/stargazer/README.md` covers the VM. |
 | Xcode | Installed as `Xcode-26.3.app`. | App Store (id 497799835) or developer.apple.com |
 | Google AI Edge Foresight | No Homebrew cask, not in the App Store. On trial as a meeting note-taker. It updates itself. | developers.google.com/edge/foresight. Copy `Foresight.app` to `/Applications`. |
 
@@ -122,7 +121,7 @@ These hold tokens that no file in this repo can supply.
 |---|---|
 | 1Password | App, then the two Developer settings in step 6 |
 | FlakeHub | `determinate-nixd login` |
-| Tailscale | App. rocinante and stargazer are reached over it. |
+| Tailscale | App. rocinante is reached over it. |
 | GitHub CLI | `gh auth login` |
 | Atuin | `atuin login`, then `atuin sync` |
 | Claude Code | `claude`, then `/login` |
@@ -142,26 +141,6 @@ macOS asks for these once. All are under System Settings, Privacy & Security.
 | App Management | The terminal that runs `just switch` (Ghostty) | home-manager copies Nix apps into `~/Applications/Home Manager Apps`. Without it the switch stops with a message. |
 | Input Monitoring, driver extension | Karabiner-Elements | Key remapping |
 | Network extension | Little Snitch, Tailscale, Mullvad | Each app prompts on first launch |
-
-Little Snitch needs one rule of its own. Allow every outgoing connection for
-VMware's NAT process, as a rule for all users:
-`/Library/Application Support/VMware/VMware Fusion/Services/Contents/Library/vmnet-natd`
-
-The second rule matters more than it looks. All of stargazer's traffic leaves
-through that process. Little Snitch cannot see the VM's encrypted DNS, so it
-guesses a hostname from each address. Google serves `proxy.golang.org` and
-`sum.golang.org` from addresses it shares with hostnames on tracker blocklists,
-and Little Snitch then refuses the connection. Without the rule, every Go
-module download on the VM fails with "connection refused", and the VM's
-nightly upgrade fails with it. That went on from 2026-11-09 to 2026-11-16.
-
-To see what Little Snitch did with an address:
-
-```bash
-sudo "/Applications/Little Snitch.app/Contents/Components/littlesnitch" log-traffic -b "2026-11-16 09:00:00" | grep 142.251.33.209
-```
-
-The columns after the port are connections allowed and connections denied.
 
 Open OrbStack once to finish its own setup.
 
@@ -189,8 +168,7 @@ just yubikey-status   # show both ends
 just yubikey-back     # release the key, stop sharing
 ```
 
-While the key is lent, this Mac cannot use it. That includes 1Password and
-VMware Fusion.
+While the key is lent, this Mac cannot use it. That includes 1Password.
 
 How it is built:
 

@@ -1,7 +1,6 @@
 # home/core.nix -- home-manager modules every host gets
 #
-# Enable matrix (2026-09-01): behemoth, rocinante and stargazer all had every
-# one of these on. Importing a feature file is what enables it.
+# Enable matrix (2026-09-01): every host had every one of these on. Importing a feature file is what enables it.
 
 {
   imports = [

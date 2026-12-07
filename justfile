@@ -60,13 +60,13 @@ fmt:
 lint:
     nix fmt -- --check $(git ls-files '*.nix')
     nix run --inputs-from . nixpkgs#statix -- check .
-    nix run --inputs-from . nixpkgs#deadnix -- --fail --exclude spikes
+    nix run --inputs-from . nixpkgs#deadnix -- --fail
     nix run --inputs-from . nixpkgs#shellcheck -- -S warning $(git ls-files scripts)
     nix run --inputs-from . nixpkgs#actionlint -- -ignore SC2046
 
 # Pure theme-library checks (no build)
 test-theme:
-    nix eval --raw --impure --expr 'import ./tests/theme.nix { pkgs = (builtins.getFlake (toString ./.)).nixosConfigurations.stargazer.pkgs; }'
+    nix eval --raw --impure --expr '(builtins.getFlake (toString ./.)).checks.${builtins.currentSystem}.theme.text'
 
 # Check flake
 check:

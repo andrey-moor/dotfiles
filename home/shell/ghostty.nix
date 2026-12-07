@@ -9,9 +9,8 @@
 
 let
   # macOS: Homebrew cask. x86_64-linux (rocinante, not NixOS): nixGL for the
-  # host GPU. aarch64-linux (NixOS VMs): the Nix build as-is; it needs OpenGL
-  # 4.3 from the guest GPU, which VMware Fusion provides (SVGA3D) and Parallels
-  # does not (virgl caps at 4.0 there, so that host uses Alacritty).
+  # host GPU. aarch64-linux (NixOS): the Nix build as-is. It needs OpenGL 4.3
+  # from the GPU.
   ghosttyPkg =
     if pkgs.stdenv.hostPlatform.isDarwin then
       null
