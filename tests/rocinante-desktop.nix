@@ -213,8 +213,19 @@ in
             # The terminal binding (SUPER + RETURN in bindings.lua) must not
             # open a window while the session is locked.
             # Session autostarts such as vicinae map windows behind the lock,
-            # so compare with the clients from before the key.
+            # some of them seconds after the session target is up. Wait until
+            # the client list has not changed for 15 seconds, then compare
+            # with the clients from before the key.
             before = sorted(c["address"] for c in clients())
+            quiet = 0
+            for _ in range(120):
+                time.sleep(1)
+                now = sorted(c["address"] for c in clients())
+                quiet = quiet + 1 if now == before else 0
+                before = now
+                if quiet >= 15:
+                    break
+            assert quiet >= 15, clients()
             machine.send_key("meta_l-ret")
             time.sleep(10)
             after = clients()
