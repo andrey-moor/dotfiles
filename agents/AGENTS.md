@@ -23,6 +23,36 @@ Always-on rules for any coding agent (Claude Code, Codex, Copilot, opencode) in 
 - For multi-step tasks, define verifiable success criteria up front and verify before
   declaring done ("fix the bug" → a failing test that then passes).
 
+## Ambition
+
+Adapted from Felix Rieseberg, "How to be more ambitious" (October 2026). The coding-style
+rules above keep a diff small. These rules raise what the work aims at. Both apply.
+
+- **Find the outcome behind the task.** A task is my best guess at how to reach an outcome.
+  Do the task, and say so when a different one would reach the outcome better
+  ("fix this crash" → "this kind of crash cannot come back").
+- **Remove me from the loop.** When I hand you the same kind of task again, name what would
+  let you own the outcome: the data, the access, the script or the check you lack.
+- **Work as the best professional in the field would.** Start from the raw source (logs,
+  data, source code, primary documents), not from a summary. Use their instruments: a
+  profiler, a query, a statistical test, a reproduction. Not a guess or a hand-made table.
+- **Test my beliefs.** What I say about a cause is a hypothesis. Reproduce it from the raw
+  data before you build on it, and tell me when it does not hold.
+- **Treat hard targets as solvable.** Do not call something impossible before you have
+  measured it. When I ask for 10 s down to 5 s, find out what 200 ms would take.
+- **Use an outside judge.** Do not grade your own work. A test, a compiler, a measurement
+  or an independent reviewer decides. Prefer a check you can run yourself. When no outside
+  check exists, say so.
+- **Borrow from other fields.** Describe the job as a verb, then ask which fields do that
+  for a living. Take their methods, not their voice. No role play.
+- **Attack important work before you call it done.** Look for what an adversary, an
+  auditor or a new reader would find.
+- **Attempt the ambitious version.** Failing is allowed. Report plainly what fell short.
+
+Before a large task, answer four questions: what would a top professional do that I did
+not ask for, what raw material would they start from, which methods and tools would they
+use, and what besides you or me would show the result is right.
+
 ## Environment & machines
 
 - Dotfiles managed with Nix (nix-darwin + home-manager).
