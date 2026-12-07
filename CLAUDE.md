@@ -13,11 +13,14 @@ just lint            # Same gate as CI: nixfmt --check + statix + deadnix + shel
 just check           # nix flake check, eval tests included
 ```
 
-The host defaults to the output of `hostname -s`. For another host: `just --set host <name> build`.
-`bootstrap`, `switch`, `switch-plain` and `build` look up which flake output holds the host and
-run the matching command: `darwin-rebuild` (or `nh darwin`) for `darwinConfigurations`,
+The justfile is a menu. Each recipe calls one script under `scripts/`, where shellcheck lints the logic.
+The host defaults to this machine's name, `uname -n` up to the first dot. For another host: `just --set host <name> build`.
+`scripts/host` looks up which flake output holds the host. `scripts/bootstrap`, `scripts/switch` and
+`scripts/build` run the matching command: `darwin-rebuild` (or `nh darwin`) for `darwinConfigurations`,
 `nixos-rebuild` (or `nh os`) for `nixosConfigurations`, and the home-manager activation package
-for `homeConfigurations`. A switch stops when the host's kind does not match `uname`.
+for `homeConfigurations`. `just switch --plain` skips nh. A switch stops when the host's kind does not
+match `uname`, and warns when the host is not this machine. `DRY_RUN=1` prints the commands instead of
+running them.
 
 ## Architecture
 
@@ -103,7 +106,7 @@ A value no host sets is a `let` binding in its module, not an option.
 
 ### Formatting & Lint
 
-`nix fmt` uses `pkgs.nixfmt`. `just fmt` formats, `just lint` runs the exact CI gate: `nixfmt --check` over `git ls-files '*.nix'`, `statix check .`, `deadnix --fail`, `shellcheck -S warning` over the tracked scripts, and `actionlint`. CI runs the same five in a `lint` job alongside `flake-check` and the two per-host builds.
+`nix fmt` uses `pkgs.nixfmt`. `just fmt` formats. `scripts/lint` is the gate: `nixfmt --check` over `git ls-files '*.nix'`, `statix check .`, `deadnix --fail`, `shellcheck -S warning` over the tracked scripts, and `actionlint`. `just lint` and the CI `lint` job both run it. CI runs that job alongside `flake-check` and the two per-host builds.
 
 `statix.toml` disables `repeated_keys` (flat dotted paths like `home.packages` / `programs.git.enable` are the nixpkgs idiom here).
 
@@ -210,9 +213,9 @@ A new Mac, for example `newmac`:
 4. `.github/workflows/ci.yaml`: a `build-newmac` job like `build-behemoth`. Then add it to the required checks in the GitHub branch protection.
 5. If needed: an ssh alias in `home/shell/ssh.nix`, and a key and a rule in `.sops.yaml` if the host holds a secret.
 
-The first switch on the machine is `nix develop --command just bootstrap`. After that `just switch` finds the host by `hostname -s`.
+The first switch on the machine is `scripts/bootstrap newmac` from the clone. It needs only Nix, not `just` or the dev shell, and the host name is required while the machine is still called something else. The switch sets the machine's name to `newmac`. After that `just switch` finds the host by `uname -n`.
 
-A Linux host with standalone home-manager is a `homeConfigurations.<name>` block in `flake.nix` like rocinante's, plus `hosts/<name>/default.nix`. No `nixosConfigurations` exist yet. The justfile already handles them, and both checks read them.
+A Linux host with standalone home-manager is a `homeConfigurations.<name>` block in `flake.nix` like rocinante's, plus `hosts/<name>/default.nix`. No `nixosConfigurations` exist yet. The scripts already handle them, and both checks read them.
 
 ## Notes
 

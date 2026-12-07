@@ -31,11 +31,13 @@ permission prompts. The short version:
 curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install
 nix run nixpkgs#git -- clone https://github.com/andrey-moor/dotfiles ~/Documents/dotfiles
 cd ~/Documents/dotfiles
-nix develop --command just bootstrap
+scripts/bootstrap behemoth
 ```
 
-The first switch installs Homebrew, nix-darwin and every package, `just`
-included. After that, `just switch` applies changes.
+`scripts/bootstrap` needs only Nix. It takes the host name because a new Mac
+is not called `behemoth` yet. The first switch sets the name and installs
+Homebrew, nix-darwin and every package, `just` included. After that,
+`just switch` applies changes.
 
 ## Common Commands
 
@@ -49,9 +51,10 @@ just lint        # Same gate as CI: nixfmt --check + statix + deadnix + shellche
 just check       # nix flake check, eval tests included
 ```
 
-The host is the output of `hostname -s` unless `just --set host <name> ...` names another.
+The host is this machine's name (`uname -n` up to the first dot) unless
+`just --set host <name> ...` names another. Each recipe calls a script under `scripts/`.
 `switch`, `build` and `bootstrap` run `darwin-rebuild`, `nixos-rebuild` or the home-manager
-activation, depending on which flake output holds the host.
+activation, depending on which flake output holds the host. `just switch --plain` skips nh.
 
 ## Mutable Configs
 
@@ -119,7 +122,7 @@ HOME_MANAGER_BACKUP_EXT=backup ./result/activate
 ```
 
 This uses the home-manager pinned in `flake.lock`, not the one in the registry.
-`nix develop --command just bootstrap` runs the same two commands. After the first
+`scripts/bootstrap rocinante` runs the same two commands. After the first
 activation, `just switch` does it.
 
 **4. Set nushell as default shell (one-time):**
@@ -270,7 +273,7 @@ just fmt     # nixfmt over `git ls-files '*.nix'`
 just lint    # nixfmt --check + statix check + deadnix --fail + shellcheck + actionlint (the CI gate)
 ```
 
-CI runs the same five checks in a `lint` job, plus `nix flake check --no-build --all-systems`
+`just lint` runs `scripts/lint`. CI runs the same script in a `lint` job, plus `nix flake check --no-build --all-systems`
 and a build of each host. The flake check runs three eval tests from `tests/`: the theme
 library, a test that every `.nix` file under `home/` and `modules/` is imported by a host,
 and a test that each host's `networking.hostName` matches its name in `flake.nix`.
