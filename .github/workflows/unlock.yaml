@@ -1,27 +1,15 @@
 name: unlock
 
-# rocinante's TPM unlock test (tests/rocinante-unlock.nix) boots a VM twice
-# and formats LUKS volumes, so it runs only when something it tests changes.
-# flake.lock is in the list because systemd and the kernel come from it. The
-# weekly lock update therefore runs it once a week.
+# rocinante's TPM unlock test (tests/rocinante-unlock.nix). It runs on every
+# pull request and every push to main, with no path filter. A path-filtered
+# workflow reports nothing on the pull requests it skips, so it cannot be a
+# required check. The run takes a few minutes, and a filter would also have to
+# name every file the host's crypttab options come from (flake.nix,
+# hosts/rocinante/default.nix and the modules they import).
 on:
   push:
     branches: [main]
-    paths:
-      - hosts/rocinante/unlock.nix
-      - hosts/rocinante/disko.nix
-      - hosts/rocinante/secureboot.nix
-      - tests/rocinante-unlock.nix
-      - flake.lock
-      - .github/workflows/unlock.yaml
   pull_request:
-    paths:
-      - hosts/rocinante/unlock.nix
-      - hosts/rocinante/disko.nix
-      - hosts/rocinante/secureboot.nix
-      - tests/rocinante-unlock.nix
-      - flake.lock
-      - .github/workflows/unlock.yaml
   workflow_dispatch:
 
 jobs:
