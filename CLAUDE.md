@@ -5,15 +5,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-just switch          # Build and apply nix configuration
+just switch          # Build and apply this machine's configuration
 just build           # Build without applying
 just update          # Update flake inputs (nixpkgs, etc.)
 just fmt             # Format nix files (nixfmt over `git ls-files '*.nix'`)
 just lint            # Same gate as CI: nixfmt --check + statix + deadnix + shellcheck + actionlint
-just check           # Check flake validity
+just check           # nix flake check, eval tests included
 ```
 
-For a different host: `just --set host <hostname> switch`
+The host defaults to the output of `hostname -s`. For another host: `just --set host <name> build`.
+`bootstrap`, `switch`, `switch-plain` and `build` look up which flake output holds the host and
+run the matching command: `darwin-rebuild` (or `nh darwin`) for `darwinConfigurations`,
+`nixos-rebuild` (or `nh os`) for `nixosConfigurations`, and the home-manager activation package
+for `homeConfigurations`. A switch stops when the host's kind does not match `uname`.
 
 ## Architecture
 
@@ -25,18 +29,20 @@ For a different host: `just --set host <hostname> switch`
 
 ### Flake Structure
 
-`flake.nix` is hand-rolled — no builder lib, no filesystem magic. It declares one explicit block per host:
+`flake.nix` is hand-rolled — no builder lib, no filesystem magic. It names every host explicitly:
 
-- `darwinConfigurations.behemoth` → `darwin.lib.darwinSystem` (nix-darwin + home-manager as a darwin module)
+- `darwinConfigurations.behemoth = mkDarwin ./hosts/behemoth` → `darwin.lib.darwinSystem` (nix-darwin + home-manager as a darwin module). Every Mac is one such line.
 - `homeConfigurations.rocinante` → `home-manager.lib.homeManagerConfiguration` (standalone HM on foreign Linux; P7 will move it to NixOS)
 
 Shared pieces, all inline in `flake.nix`:
+- **`user`** — the one user name, bound once. Modules take it as the `user` function argument.
 - **`mkPkgs system`** — `import nixpkgs` with `config.allowUnfree = true` and overlays, in order: `./overlays`, a `pkgs.main` overlay (nixpkgs master, also allowUnfree, for packages that land there first), `nur.overlays.default`.
-- **`specialArgs` / `extraSpecialArgs` = `{ inherit inputs dotfilesDir; }`** — `dotfilesDir` is a per-host string literal (`/Users/andreym/Documents/dotfiles` on behemoth, `/home/andreym/dotfiles` on Linux), not an option. Modules take it as a function argument.
-- **`homeBase`** — `./home` (HM base: stateVersion, `$DOTFILES`, xdg, core packages) + `sops-nix.homeManagerModules.sops`, applied on every host.
-- `formatter.<system> = pkgs.nixfmt` and `devShells.<system>.default = import ./shell.nix` for `x86_64-linux`, `aarch64-linux`, `aarch64-darwin` (`x86_64-darwin` is dropped — nixpkgs 26.11 no longer evaluates it).
+- **`mkDarwin hostModule`** — the nix-darwin system for one Mac: `aarch64-darwin`, `mkPkgs`, the home-manager wiring with `homeBase` as shared modules, the Determinate and nix-homebrew modules, then the host module.
+- **`specialArgs` / `extraSpecialArgs` = `{ inherit inputs user dotfilesDir; }`** — `dotfilesDir` is derived from `user` per platform (`/Users/<user>/Documents/dotfiles` on a Mac, `/home/<user>/dotfiles` on Linux), not an option. Modules take it as a function argument.
+- **`homeBase`** — `./home` (HM base: stateVersion, the nixpkgs release check, `$DOTFILES`, xdg, core packages) + `sops-nix.homeManagerModules.sops`, applied on every host.
+- `formatter.<system> = pkgs.nixfmt`, `devShells.<system>.default = import ./shell.nix` and `checks.<system>` (see Checks below) for `x86_64-linux`, `aarch64-linux`, `aarch64-darwin` (`x86_64-darwin` is dropped — nixpkgs 26.11 no longer evaluates it).
 
-Each `hosts/<host>/default.nix` is a self-contained plain module: its own `imports` list plus its config. The flake block only supplies `system`, `pkgs`, `dotfilesDir` and the HM wiring.
+Each `hosts/<host>/default.nix` is a self-contained plain module: its own `imports` list plus its config. The flake only supplies `system`, `pkgs`, `user`, `dotfilesDir` and the HM wiring.
 
 ### Module System
 
@@ -48,7 +54,7 @@ Layout:
   - `dev` — dev tooling every host gets
   - `darwin` / `linux` — platform-only members
 - `home/{shell,dev,linux,profiles}/*.nix` — the feature files themselves.
-- `modules/darwin/{default,containers,homebrew,yubikey-share}.nix` — macOS system-level (nix-darwin) modules, imported explicitly by `hosts/behemoth`. The macOS user is named once, as `system.primaryUser` in `default.nix`; the other darwin modules and the host read it from there.
+- `modules/darwin/{default,containers,homebrew,yubikey-share}.nix` — macOS system-level (nix-darwin) modules, imported explicitly by each Mac's host file. `default.nix` sets `system.primaryUser` from the `user` argument; the other darwin modules and the host read it from there.
 - `modules/nixos/{base,containers,desktop-hyprland,desktop-theme}.nix` — NixOS system modules. No host imports them yet. The NixOS desktop layer waits for rocinante's NixOS config.
 
 A host imports the bundles it wants plus any one-off feature files (e.g. rocinante adds `home/dev/lmstudio.nix`).
@@ -101,6 +107,16 @@ A value no host sets is a `let` binding in its module, not an option.
 
 `statix.toml` disables `repeated_keys` (flat dotted paths like `home.packages` / `programs.git.enable` are the nixpkgs idiom here).
 
+### Checks
+
+`checks.<system>` holds three eval tests. Each one throws while it is evaluated, so `nix flake check --no-build --all-systems` (the CI `flake-check` job) runs them without building anything:
+
+- `theme` (`tests/theme.nix`) — the theme library. `just test-theme` prints its result.
+- `imports` (`tests/imports.nix`) — fails when a `.nix` file under `home/` or `modules/` is loaded by no host. It reads each configuration's module `graph`, and evaluates the home-manager user inside a nix-darwin or NixOS host again to read that graph too. An allow-list in the file covers the NixOS desktop layer, which has no host yet. Delete the list when rocinante's NixOS config imports that layer.
+- `hostnames` (`tests/hostnames.nix`) — fails when a nix-darwin or NixOS host sets a `networking.hostName` that differs from its name in `flake.nix`. `just` and `darwin-rebuild` pick the configuration by host name.
+
+A new file is only seen by the flake once git tracks it (`git add -N` is enough).
+
 ### Mutable Configs
 
 Frequently-edited configs live in `config/{nvim,nushell,alacritty}` and are deployed by home-manager as out-of-store symlinks into `~/.config` — edits in the repo are live immediately, no apply step. Notes:
@@ -125,7 +141,7 @@ Frequently-edited configs live in `config/{nvim,nushell,alacritty}` and are depl
 
 Primary macOS workstation. Dotfiles at `/Users/andreym/Documents/dotfiles`.
 
-**Build/switch:** `just switch` (runs `darwin-rebuild switch`)
+**Build/switch:** `just switch` (runs `nh darwin switch`, or `darwin-rebuild switch` when nh is missing)
 
 **Determinate Nix and the Linux builder:** Determinate Nix is configured through
 `determinateNix.*` in `hosts/behemoth/default.nix`, not through `nix.*`. The module
@@ -165,9 +181,8 @@ x86_64 Arch Linux (Omarchy) workstation, accessed via Tailscale SSH.
 **Access:** `ssh rocinante` (via Tailscale SSH)
 **Dotfiles:** `/home/andreym/dotfiles` (git clone)
 
-**Build/switch:**
+**Build/switch:** `cd ~/dotfiles && just switch`. For a `homeConfigurations` host it runs:
 ```bash
-cd ~/dotfiles
 nix build .#homeConfigurations.rocinante.activationPackage
 HOME_MANAGER_BACKUP_EXT=backup ./result/activate  # home-manager from flake.lock
 ```
@@ -183,9 +198,24 @@ HOME_MANAGER_BACKUP_EXT=backup ./result/activate  # home-manager from flake.lock
 NixOS config. `modules/nixos/desktop-hyprland.nix` owns the compositor, greeter and session.
 Every other role is a plain home-manager module under `home/linux/desktop/`, as Desktop
 Roles above describes. `checks.theme` and `just test-theme` still test the theme library.
+`checks.imports` allows exactly these files to stay unimported, through the list in `tests/imports.nix`.
+
+## Adding a host
+
+A new Mac, for example `newmac`:
+
+1. `flake.nix`: add `newmac = mkDarwin ./hosts/newmac;` to `darwinConfigurations`.
+2. `hosts/newmac/default.nix`: import `modules/darwin/default.nix` and the darwin modules it wants, set `determinateNix.enable = true` and `networking.hostName = "newmac"` (`checks.hostnames` fails on any other value), and import the home bundles under `home-manager.users.${config.system.primaryUser}`. `hosts/behemoth/default.nix` is the full example.
+3. `hosts/newmac/README.md`: only what differs from the runbook in `hosts/behemoth/README.md`.
+4. `.github/workflows/ci.yaml`: a `build-newmac` job like `build-behemoth`. Then add it to the required checks in the GitHub branch protection.
+5. If needed: an ssh alias in `home/shell/ssh.nix`, and a key and a rule in `.sops.yaml` if the host holds a secret.
+
+The first switch on the machine is `nix develop --command just bootstrap`. After that `just switch` finds the host by `hostname -s`.
+
+A Linux host with standalone home-manager is a `homeConfigurations.<name>` block in `flake.nix` like rocinante's, plus `hosts/<name>/default.nix`. No `nixosConfigurations` exist yet. The justfile already handles them, and both checks read them.
 
 ## Notes
 
 - Uses Determinate Nix installer (`nix.enable = false` in darwin config)
-- A new `.nix` file under `home/` does nothing until something imports it — add it to a bundle or a host
+- A new `.nix` file under `home/` or `modules/` does nothing until something imports it — add it to a bundle or a host. `checks.imports` fails until you do
 - Cross-module coupling is explicit: `home/linux/wayvnc-resolution.nix` imports `home/linux/wayvnc.nix` directly
