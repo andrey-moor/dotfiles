@@ -16,6 +16,22 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # rocinante's NixOS host: its disk layout (hosts/rocinante/disko.nix),
+    # Secure Boot (hosts/rocinante/secureboot.nix) and the Framework Desktop
+    # profile (hosts/rocinante/hardware.nix).
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    lanzaboote = {
+      url = "github:nix-community/lanzaboote/v1.2.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    nixos-hardware = {
+      url = "github:NixOS/nixos-hardware";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Platform support
     darwin = {
       url = "github:nix-darwin/nix-darwin/master";
@@ -106,6 +122,24 @@
         ./home
         sops-nix.homeManagerModules.sops
       ];
+
+      # NixOS: home-manager as a NixOS module, with homeBase, and sops-nix,
+      # with nixosArgs as specialArgs.
+      nixosArgs = {
+        inherit inputs user;
+        dotfilesDir = "/home/${user}/dotfiles";
+      };
+      nixosBase = [
+        home-manager.nixosModules.home-manager
+        {
+          home-manager.useGlobalPkgs = true;
+          home-manager.useUserPackages = true;
+          home-manager.backupFileExtension = "backup";
+          home-manager.extraSpecialArgs = nixosArgs;
+          home-manager.sharedModules = homeBase;
+        }
+        sops-nix.nixosModules.sops
+      ];
     in
     {
       # Macs: nix-darwin with home-manager as a darwin module. A new Mac is
@@ -157,8 +191,20 @@
             }
           ]
           ++ homeBase
-          ++ [ ./hosts/rocinante ];
+          ++ [ ./hosts/rocinante/arch.nix ];
         };
+
+      # The same machine after its re-image: x86_64 NixOS
+      # (hosts/rocinante/README.md). Until then the Arch block above is what
+      # runs there, and scripts/host picks between the two.
+      nixosConfigurations.rocinante = nixpkgs.lib.nixosSystem {
+        specialArgs = nixosArgs;
+        modules = [
+          { nixpkgs.pkgs = lib.mkDefault (mkPkgs "x86_64-linux"); }
+        ]
+        ++ nixosBase
+        ++ [ ./hosts/rocinante ];
+      };
 
       formatter = forAllSystems (system: (mkPkgs system).nixfmt);
 
