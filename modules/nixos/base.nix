@@ -13,10 +13,14 @@
 {
   # The one local account. home-manager's NixOS module reads and writes
   # `users.users.<name>`, so this entry is mandatory.
-  # sudo asks for this user's password, the NixOS default. The desktop logs
-  # in by itself and runs whatever the user runs, so a passwordless sudo
-  # would hand root to any process in the session. The host sets the
-  # password (hashedPasswordFile).
+  # sudo asks for this user's password, the NixOS default. The host sets the
+  # password (hashedPasswordFile). The password is not a boundary between
+  # this user and root. Any process running as this user can become root
+  # without it: through the docker group (rootful Docker,
+  # ./containers.nix), and as a trusted Nix user (nix.settings below). The
+  # sudo password only stops a person who does not know it at the keyboard
+  # or the lock screen. system.autoUpgrade below also runs as root whatever
+  # the GitHub main branch says.
   users.users.${user} = {
     isNormalUser = true;
     uid = 1000;
