@@ -6,7 +6,7 @@
 #   herdr          behemoth
 #   hunk           behemoth, rocinante
 #   lmstudio       rocinante
-#   python         rocinante, stargazer
+#   python         rocinante
 
 {
   imports = [

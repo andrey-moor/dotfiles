@@ -5,11 +5,6 @@
     # Core dependencies
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     nixpkgs-main.url = "github:nixos/nixpkgs/master";
-    # stargazer's patched Hyprland, its portal and Mesa come from this set
-    # (modules/nixos/vmware-guest.nix). The revision in the URL keeps
-    # `nix flake update` from moving it, so the weekly lock bump cannot break
-    # the vmwgfx patch. Bump it by hand with the patch: hosts/stargazer/README.md.
-    nixpkgs-hyprland.url = "github:nixos/nixpkgs/d5cc6833999746cffdfe0598f7bc801a57b887a9";
 
     # Essential modules
     home-manager = {
@@ -18,23 +13,6 @@
     };
     sops-nix = {
       url = "github:Mic92/sops-nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    # stargazer's disk layout (hosts/stargazer/disko.nix).
-    disko = {
-      url = "github:nix-community/disko";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    # NixOS host layer (stargazer; P7 second)
-    himmelblau = {
-      url = "github:himmelblau-idm/himmelblau/4.0.4";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    # Only reached through modules/nixos/secureboot.nix. Its option is off by
-    # default, and stargazer turns it on in hosts/stargazer/default.nix.
-    lanzaboote = {
-      url = "github:nix-community/lanzaboote/v1.1.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -172,45 +150,6 @@
           ]
           ++ homeBase
           ++ [ ./hosts/rocinante ];
-        };
-
-      # aarch64 NixOS VM on VMware Fusion, hosted by behemoth, with integrated home-manager
-      nixosConfigurations =
-        let
-          system = "aarch64-linux";
-          pkgs = mkPkgs system;
-          dotfilesDir = "/home/andreym/dotfiles";
-
-          # stargazer and its fire drill twin share every module except the
-          # host file, so the drill cannot drift from what it has to prove.
-          mkStargazer =
-            hostModule:
-            nixpkgs.lib.nixosSystem {
-              inherit system;
-
-              specialArgs = { inherit inputs dotfilesDir; };
-
-              modules = [
-                { nixpkgs.pkgs = lib.mkDefault pkgs; }
-                home-manager.nixosModules.home-manager
-                {
-                  home-manager.useGlobalPkgs = true;
-                  home-manager.useUserPackages = true;
-                  home-manager.backupFileExtension = "backup";
-                  home-manager.extraSpecialArgs = { inherit inputs dotfilesDir; };
-                  home-manager.sharedModules = homeBase;
-                }
-                sops-nix.nixosModules.sops
-                inputs.disko.nixosModules.disko
-                inputs.himmelblau.nixosModules.himmelblau
-                hostModule
-              ];
-            };
-        in
-        {
-          stargazer = mkStargazer ./hosts/stargazer;
-          # README section 8. Same machine, own hostname, no console login.
-          stargazer-drill = mkStargazer ./hosts/stargazer/drill.nix;
         };
 
       formatter = forAllSystems (system: (mkPkgs system).nixfmt);

@@ -7,8 +7,7 @@
 
 {
   # The one local account. home-manager's NixOS module reads and writes
-  # `users.users.<name>`, so this entry is mandatory even though the login
-  # itself is brokered by Entra (see modules/nixos/himmelblau.nix).
+  # `users.users.<name>`, so this entry is mandatory.
   # Single-user VM behind LUKS + login: wheel gets passwordless sudo so the
   # host (behemoth) can administer it over key-only SSH. Owner decision
   # 2026-09-02 (P9 Task 4).
@@ -33,14 +32,9 @@
   services.openssh = {
     enable = true;
     # Keys only, and that has to be said twice. PasswordAuthentication = false
-    # alone leaves keyboard-interactive on, which hands the login to PAM, where
-    # pam_himmelblau asks for the Entra password. On 2026-10-06 an ssh client
-    # without its agent fell through to that prompt and, with no terminal,
-    # answered it with empty input 38 times in two connections. Each one was a
-    # failed credential check against the owner's account (AADSTS50126), which
-    # is exactly what smart lockout counts. With this off, sshd never consults
-    # PAM for authentication, so no network peer can trigger an Entra password
-    # attempt through this host.
+    # alone leaves keyboard-interactive on, which hands the login to PAM and
+    # its password prompt. With this off, sshd never consults PAM for
+    # authentication.
     settings.KbdInteractiveAuthentication = false;
     # The module opens port 22 on every interface by default, which would make
     # the firewall below, and each host's own NAT rule, decoration. Who can
@@ -53,10 +47,8 @@
   };
 
   # Reliable DNS. The DHCP-provided LAN resolvers intermittently fail to answer
-  # (cold lookups measured up to 5 s while systemd-resolved waits to fail over);
-  # himmelblau's Entra probe caps connect+DNS at 3 s, so every unlucky login
-  # ended in PAM_ABORT "Network down" (2026-09-02). Public resolvers answer in
-  # ~65 ms; resolved caches; Tailscale keeps MagicDNS via split DNS.
+  # (cold lookups measured up to 5 s while systemd-resolved waits to fail over,
+  # 2026-09-02). Public resolvers answer in ~65 ms; resolved caches; Tailscale keeps MagicDNS via split DNS.
   networking.nameservers = [
     "1.1.1.1"
     "8.8.8.8"
@@ -67,8 +59,7 @@
       DNSSEC = "false";
       # DNS-over-TLS: one TCP session per resolver instead of parallel UDP
       # queries. With plain UDP, resolved's A+AAAA pair stalled ~5 s about once
-      # in 30 lookups (second reply lost/mishandled) — enough to trip
-      # himmelblau's 3 s probe cap at login. Direct UDP bursts to the resolver
+      # in 30 lookups (second reply lost/mishandled). Direct UDP bursts to the resolver
       # never stalled, so it is resolved-side, and TLS sidesteps it.
       DNSOverTLS = "opportunistic"; # TLS preferred; plain fallback so a TLS hiccup is never a full outage
       LLMNR = "false";
@@ -82,8 +73,7 @@
   services.tailscale.enable = true;
 
   # Default deny at the edge. sshd and wayvnc are reachable over the tailnet.
-  # A host opens port 22 on its hypervisor NAT link only by declaring that
-  # itself, as hosts/stargazer/default.nix does for enp2s0.
+  # A host opens port 22 on another interface only by declaring that itself.
   networking.firewall = {
     enable = true;
     trustedInterfaces = [ "tailscale0" ];
@@ -107,8 +97,7 @@
   # on a VM that is suspended more often than it is running.
   system.autoUpgrade = {
     enable = true;
-    # Follows the hostname so every host upgrades to its own configuration; a
-    # literal `#stargazer` would switch any other NixOS host onto that one.
+    # Follows the hostname so every host upgrades to its own configuration.
     flake = "github:andrey-moor/dotfiles#${config.networking.hostName}";
     flags = [ ];
     allowReboot = false;
@@ -120,8 +109,7 @@
   i18n.defaultLocale = "en_US.UTF-8";
 
   # git ships as a plain package on purpose: `programs.git.enable` would make
-  # /etc/gitconfig a read-only store symlink, and one of the tenant's Intune
-  # CustomConfig policies runs `git config --system ...` on every check-in.
+  # /etc/gitconfig a read-only store symlink.
   environment.systemPackages = with pkgs; [
     git
     vim

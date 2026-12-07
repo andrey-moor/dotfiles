@@ -2,9 +2,8 @@
 #
 # vicinae brings clipboard history, emoji and a calculator, so no separate
 # clipboard manager is needed unless its history proves insufficient (spec
-# section 2). It is Qt6 and the first Qt6 client on vmwgfx behind the DMA-BUF
-# patch, so this module is the one to check first when a login shows a blank
-# launcher. fuzzel stays installed and unbound as the zero-dependency fallback.
+# section 2). It is Qt6, so this module is the one to check first when a login
+# shows a blank launcher. fuzzel stays installed and unbound as the zero-dependency fallback.
 #
 # Schema notes, read against vicinae 0.29 src/server/src/config/config.hpp,
 # whose structs are serialised in snake_case:

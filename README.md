@@ -10,9 +10,8 @@ Nix-based dotfiles for macOS (nix-darwin) and Linux (NixOS/home-manager).
 - **Homebrew** (macOS): GUI applications via casks
 
 `flake.nix` is hand-rolled: one explicit block per host — `darwinConfigurations.behemoth`
-(nix-darwin + home-manager), `homeConfigurations.rocinante` (standalone home-manager on
-foreign Linux) and `nixosConfigurations.stargazer` (NixOS with integrated home-manager).
-It shares a `mkPkgs` helper (allowUnfree; overlays
+(nix-darwin + home-manager) and `homeConfigurations.rocinante` (standalone home-manager on
+foreign Linux). It shares a `mkPkgs` helper (allowUnfree; overlays
 `./overlays`, a `pkgs.main` overlay from nixpkgs master, and NUR) and passes
 `{ inherit inputs dotfilesDir; }` as `specialArgs` / `extraSpecialArgs`.
 
@@ -86,14 +85,10 @@ hand. The macOS list is in `hosts/behemoth/README.md`.
 
 | Source | Pinned in | How to bump |
 |---|---|---|
-| Defender for Endpoint (stargazer) | `packages/mdatp` | Follow the bump steps in the file header |
 | Intune Portal (rocinante) | `packages/intune-portal` | Update `version` and `sha256` from packages.microsoft.com |
 | Microsoft Identity Broker (rocinante) | `packages/microsoft-identity-broker` | Update `version` and `sha256` from packages.microsoft.com |
 | Arch `openssl` 3.3.2 and `opensc` 0.25.1 archives | `home/linux/intune.nix` | Held back on purpose, see the comments there. Change only with the Intune stack |
-| linux-entra-sso extension (stargazer) | `home/linux/firefox-entra-sso.nix` | Match the release the `himmelblau` input pins |
 | Theme wallpapers | `themes/<name>/backgrounds.json` | Update `url` and `sha256` per entry |
-| `himmelblau` flake input | `flake.nix` (tag `4.0.4`) | Change the tag, then `nix flake update himmelblau` |
-| `lanzaboote` flake input | `flake.nix` (tag `v1.1.0`) | Change the tag, then `nix flake update lanzaboote` |
 | VirtualHere client (rocinante) | `packages/vhclient` | The URL is unversioned. A hash mismatch means upstream released a new build: update `sha256` and `version` |
 
 ## Initial Setup (Linux - standalone home-manager)
@@ -134,8 +129,7 @@ Neovim/nushell/alacritty configs are symlinked from `config/` by the home-manage
 ├── flake.nix              # Flake entrypoint (explicit per-host blocks)
 ├── hosts/
 │   ├── behemoth/          # macOS host (nix-darwin)
-│   ├── rocinante/         # x86_64 Linux host (standalone home-manager)
-│   └── stargazer/         # aarch64 NixOS VM on VMware Fusion (+ install runbook)
+│   └── rocinante/         # x86_64 Linux host (standalone home-manager)
 ├── home/                  # home-manager modules
 │   ├── default.nix        # HM base, loaded on every host
 │   ├── core.nix           # Bundle: profile + shell tools every host gets
@@ -147,10 +141,11 @@ Neovim/nushell/alacritty configs are symlinked from `config/` by the home-manage
 │   ├── linux/             # Linux-only features (intune, wayvnc, edge, firefox)
 │   └── profiles/          # User-specific configs
 ├── modules/darwin/        # macOS system modules (base, containers, homebrew, yubikey-share)
+├── modules/nixos/         # NixOS system modules and the Hyprland desktop (no host yet)
 ├── overlays/              # nixpkgs overlays
 ├── packages/              # Local package definitions
 ├── config/                # Mutable configs (nvim, nushell, alacritty, karabiner, containers)
-├── scripts/               # Helpers: stargazer-vm, yubikey
+├── scripts/               # Helpers: yubikey
 ├── justfile               # Command runner
 └── README.md
 ```
@@ -201,7 +196,7 @@ Importing a module enables it — there is no `enable` flag on ordinary modules.
 | `herdr.nix` | herdr, a terminal workspace manager for AI coding agents | behemoth |
 | `hunk.nix` | Review-first terminal diff viewer | behemoth, rocinante |
 | `lmstudio.nix` | LM Studio desktop app for local LLMs | rocinante |
-| `python.nix` | Python development tools | rocinante, stargazer |
+| `python.nix` | Python development tools | rocinante |
 
 ### Linux (`home/linux/`)
 | Module | Description | Imported by |
@@ -212,9 +207,8 @@ Importing a module enables it — there is no `enable` flag on ordinary modules.
 | `edge.nix` | Microsoft Edge (x86_64) | rocinante |
 | `wayvnc-resolution.nix` | `cycle-resolution` and `set-resolution` scripts | rocinante |
 | `vhclient.nix` | VirtualHere USB client for `scripts/yubikey` | rocinante |
-| `firefox-entra-sso.nix` | Entra ID device sign-in for the home-manager Firefox | stargazer |
-| `desktop.nix` | Bundle of the desktop role modules in `home/linux/desktop/` | stargazer |
-| `theme.nix` | Home-manager side of the desktop theme (**options**) | stargazer |
+| `desktop.nix` | Bundle of the desktop role modules in `home/linux/desktop/` | no host yet |
+| `theme.nix` | Home-manager side of the desktop theme (**options**) | no host yet |
 
 ### Profiles (`home/profiles/`)
 | Module | Description | Imported by |
@@ -266,11 +260,4 @@ just lint    # nixfmt --check + statix check + deadnix --fail + shellcheck + act
 ```
 
 CI runs the same five checks in a `lint` job, plus `nix flake check --all-systems` and a
-build of each host (stargazer builds on an `ubuntu-24.04-arm` runner). `statix.toml` disables `repeated_keys` and
-ignores `spikes/`.
-
-## Disko (Disk Formatting)
-
-Used by stargazer only: `hosts/stargazer/disko.nix` (LUKS2 + btrfs on `/dev/nvme0n1`), applied
-from the installer ISO — see `hosts/stargazer/README.md`. rocinante gets its own layout in
-P7. There is no `just disko-format` recipe.
+build of each host. `statix.toml` disables `repeated_keys`.

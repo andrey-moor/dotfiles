@@ -2,8 +2,8 @@
 #
 # cycle-resolution and set-resolution switch the monitor between its native
 # mode and a remote-friendly one. They call `hyprctl keyword monitor`, which
-# only a legacy hyprlang config accepts. Rocinante's Omarchy Hyprland has one,
-# while stargazer's Lua config rejects it (see modules/nixos/vm-guest.nix).
+# only a legacy hyprlang config accepts. Rocinante's Omarchy Hyprland has one.
+# The Lua config from modules/nixos/desktop-hyprland.nix rejects it.
 
 {
   lib,

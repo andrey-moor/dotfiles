@@ -1,8 +1,8 @@
 # home/linux/desktop/lock.nix -- hyprlock, swaylock as the fallback
 #
 # ext-session-lock: the compositor keeps the screen locked if the locker dies.
-# PAM: modules/nixos/himmelblau.nix gives hyprlock and swaylock the Hello PIN
-# path and nothing else. The single input field takes the PIN.
+# PAM: modules/nixos/desktop-hyprland.nix declares the hyprlock and swaylock
+# services. The single input field takes the password.
 {
   config,
   lib,
@@ -43,10 +43,10 @@ in
           inner_color = rgb t.colors.background;
           font_color = rgb t.colors.foreground;
           # hyprlock fades an empty field to alpha 0 after fade_timeout, 2 s by
-          # default, so the PIN prompt disappeared and only the clock was left.
+          # default, so the prompt disappeared and only the clock was left.
           fade_on_empty = false;
-          placeholder_text = "<i>Hello PIN</i>";
-          fail_text = "<i>Wrong PIN</i>";
+          placeholder_text = "<i>Password</i>";
+          fail_text = "<i>Wrong password</i>";
           position = "0, -40";
           halign = "center";
           valign = "center";

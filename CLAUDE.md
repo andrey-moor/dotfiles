@@ -29,8 +29,6 @@ For a different host: `just --set host <hostname> switch`
 
 - `darwinConfigurations.behemoth` → `darwin.lib.darwinSystem` (nix-darwin + home-manager as a darwin module)
 - `homeConfigurations.rocinante` → `home-manager.lib.homeManagerConfiguration` (standalone HM on foreign Linux; P7 will move it to NixOS)
-- `nixosConfigurations.stargazer` → `nixpkgs.lib.nixosSystem` (NixOS + integrated home-manager, disko, sops-nix, himmelblau)
-- `nixosConfigurations.stargazer-drill` → the same system from `hosts/stargazer/drill.nix`: own hostname, no console login, a greeter banner. Both come from one local `mkStargazer` function, so the fire drill cannot drift from production
 
 Shared pieces, all inline in `flake.nix`:
 - **`mkPkgs system`** — `import nixpkgs` with `config.allowUnfree = true` and overlays, in order: `./overlays`, a `pkgs.main` overlay (nixpkgs master, also allowUnfree, for packages that land there first), `nur.overlays.default`.
@@ -51,6 +49,7 @@ Layout:
   - `darwin` / `linux` — platform-only members
 - `home/{shell,dev,linux,profiles}/*.nix` — the feature files themselves.
 - `modules/darwin/{default,containers,homebrew,yubikey-share}.nix` — macOS system-level (nix-darwin) modules, imported explicitly by `hosts/behemoth`. The macOS user is named once, as `system.primaryUser` in `default.nix`; the other darwin modules and the host read it from there.
+- `modules/nixos/{base,containers,desktop-hyprland,desktop-theme}.nix` — NixOS system modules. No host imports them yet. The NixOS desktop layer waits for rocinante's NixOS config.
 
 A host imports the bundles it wants plus any one-off feature files (e.g. rocinante adds `home/dev/lmstudio.nix`).
 
@@ -81,7 +80,7 @@ under a generated `theme` table.
 
 ### Parameterized Modules
 
-These 10 modules keep options, under their existing `modules.*` names. Hosts set values, imports still do the enabling. No module has an `enable` flag:
+These 8 modules keep options, under their existing `modules.*` names. Hosts set values, imports still do the enabling. No module has an `enable` flag:
 
 | Option path | What it configures |
 |-------------|--------------------|
@@ -90,8 +89,6 @@ These 10 modules keep options, under their existing `modules.*` names. Hosts set
 | `modules.linux.wayvnc` | `passwordFile`, `address` (no default, every host states it), `monitor`, `gpu`, `renderCursor` |
 | `modules.nixos.desktop` | `monitor`, `terminal`, `greeting`, `extraExecOnce` (the compositor, greeter and session) |
 | `modules.nixos.desktop.theme` | `name`, `cursorSize` (the host's palette, handed to every home-manager user) |
-| `modules.nixos.defender` | `onboardingFile` (runtime path of the tenant's `mdatp_onboard.json`, a sops secret; unset means installed but not onboarded) |
-| `modules.nixos.vmGuest` | `connector`, `followResize`, `resizePollInterval`, `resizeStablePolls`, `resizeHysteresis` |
 | `modules.desktop.theme` | `name`, `cursorSize`, read-only `data` (the home-manager side the role modules read), plus `modules.desktop.terminalDesktopEntry` |
 | `modules.shell.git` | `userName`, `userEmail`, `signingKey`, `signingFormat`, `signer` |
 | `modules.dev.claude` | `obsidianVault` (adds the obsidian MCP server when set) |
@@ -100,9 +97,9 @@ A value no host sets is a `let` binding in its module, not an option.
 
 ### Formatting & Lint
 
-`nix fmt` uses `pkgs.nixfmt`. `just fmt` formats, `just lint` runs the exact CI gate: `nixfmt --check` over `git ls-files '*.nix'`, `statix check .`, `deadnix --fail --exclude spikes`, `shellcheck -S warning` over the tracked scripts, and `actionlint`. CI runs the same five in a `lint` job alongside `flake-check` and the three per-host builds.
+`nix fmt` uses `pkgs.nixfmt`. `just fmt` formats, `just lint` runs the exact CI gate: `nixfmt --check` over `git ls-files '*.nix'`, `statix check .`, `deadnix --fail`, `shellcheck -S warning` over the tracked scripts, and `actionlint`. CI runs the same five in a `lint` job alongside `flake-check` and the two per-host builds.
 
-`statix.toml` disables `repeated_keys` (flat dotted paths like `home.packages` / `programs.git.enable` are the nixpkgs idiom here) and ignores `spikes/`.
+`statix.toml` disables `repeated_keys` (flat dotted paths like `home.packages` / `programs.git.enable` are the nixpkgs idiom here).
 
 ### Mutable Configs
 
@@ -123,7 +120,6 @@ Frequently-edited configs live in `config/{nvim,nushell,alacritty}` and are depl
 
 - **behemoth**: macOS workstation (aarch64-darwin)
 - **rocinante**: x86_64 Arch Linux (Omarchy) workstation, accessed via Tailscale
-- **stargazer**: aarch64 NixOS VM on VMware Fusion (behemoth), LUKS root, Intune-enrolled
 
 ### Behemoth (macOS)
 
@@ -180,48 +176,13 @@ HOME_MANAGER_BACKUP_EXT=backup ./result/activate  # home-manager from flake.lock
 - Native x86_64 — no Rosetta needed
 - See `hosts/rocinante/README.md` for full setup instructions
 
-### Stargazer (NixOS VM on VMware Fusion)
+### NixOS desktop layer (no host yet)
 
-Fallback devbox: aarch64 NixOS VM on VMware Fusion, declared as `nixosConfigurations.stargazer`
-(`hosts/stargazer/` + `modules/nixos/`). disko LUKS2 + btrfs, integrated home-manager,
-Hyprland on vmwgfx with a vendored patch, Entra join + Intune enrollment via himmelblau.
-
-**Install:** `hosts/stargazer/README.md` is the runbook — VM creation through enrollment,
-Secure Boot and the fire drill. It is the only install doc.
-
-**VM lifecycle:** `scripts/stargazer-vm <iso|create|up|down|kill|suspend|resume|status|ip|screenshot|type|key|set|cdrom|secure-boot|snapshot|restore|destroy>`
-(VMware Fusion; hard-coded to `stargazer`, `--drill` targets `stargazer-drill`, which installs `#stargazer-drill`).
-
-**Build/switch (from within stargazer):**
-```bash
-sudo nixos-rebuild switch --flake github:andrey-moor/dotfiles#stargazer --refresh
-```
-
-**NixOS VM guest layer:** `modules/nixos/vm-guest.nix` holds the graphics stack and the
-`virtio-gpu-resize` follower (options `modules.nixos.vmGuest.{connector,followResize,resizePollInterval,resizeStablePolls,resizeHysteresis}`).
-`modules/nixos/vmware-guest.nix` imports it and adds the Fusion pieces: the vmwgfx Hyprland
-patch, open-vm-tools, the copy/paste agent and its clipboard bridge, fast resize timing,
-and the ALSA rule that stops audio breaking up.
-Another hypervisor means a new guest module that imports `vm-guest.nix`.
-
-**Pinned Hyprland:** the patched Hyprland, its portal and Mesa come from the
-`nixpkgs-hyprland` input, pinned by revision in `flake.nix`. The weekly lock update
-does not move it. A hand bump that changes the Hyprland version fails evaluation until
-the patch is ported. Bump steps are in `hosts/stargazer/README.md` §9.
-
-**Desktop layer (P9b, implemented 2026-10-09):** `modules/nixos/desktop-hyprland.nix`
-owns the compositor, greeter and session. Every other role is a plain
-home-manager module under `home/linux/desktop/`, as Desktop Roles above
-describes. To try an uncommitted change on the VM, run
-`nix run nixpkgs#nixos-rebuild-ng -- test --flake .#stargazer --build-host stargazer --target-host stargazer --sudo`
-from behemoth.
-
-**Notes:**
-- `system.autoUpgrade` refreshes from the same `github:` ref daily (persistent timer)
-- `~/dotfiles` must be cloned for the home-manager out-of-store symlinks to resolve
-- `/etc/os-release` reports Ubuntu 24.04 by owner decision (Intune Allowed Distributions);
-  `nixos-version` stays honest — see `modules/nixos/intune-identity.nix`
-- No Rosetta, no nixGL
+`modules/nixos/` and the desktop pieces (`home/linux/desktop.nix`, `home/linux/desktop/`,
+`home/linux/theme.nix`, `themes/`, `lib/theme.nix`) have no host. They wait for rocinante's
+NixOS config. `modules/nixos/desktop-hyprland.nix` owns the compositor, greeter and session.
+Every other role is a plain home-manager module under `home/linux/desktop/`, as Desktop
+Roles above describes. `checks.theme` and `just test-theme` still test the theme library.
 
 ## Notes
 
