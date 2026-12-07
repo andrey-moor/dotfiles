@@ -35,7 +35,7 @@ in
   config = {
     # sharedModules sets this for every home-manager user on the host, so each
     # one must import home/linux/theme.nix, which declares the option. Only
-    # andreym exists here, so that costs nothing.
+    # one user exists here, so that costs nothing.
     home-manager.sharedModules = [
       { modules.desktop.theme = { inherit (cfg) name cursorSize; }; }
     ];
