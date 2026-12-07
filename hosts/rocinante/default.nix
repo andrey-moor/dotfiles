@@ -25,10 +25,6 @@
     ../../home/linux/vhclient.nix
   ];
 
-  # Home-manager state version
-  home.stateVersion = "24.05";
-  home.enableNixpkgsReleaseCheck = false; # Using pkgs.main for some packages
-
   # nixGL for GPU acceleration with Nix apps on non-NixOS
   targets.genericLinux.nixGL = {
     packages = inputs.nixgl.packages;
@@ -42,8 +38,6 @@
       pkgs.azure-cli-extensions.ssh
     ])
     pkgs._1password-cli # op CLI for secret management
-    pkgs.uv # Python package runner (uvx)
-    pkgs.nodejs # Node.js runtime (npx)
     pkgs.dnsutils
     pkgs.netcat-openbsd
     pkgs.grpcurl

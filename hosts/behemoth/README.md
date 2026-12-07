@@ -82,7 +82,7 @@ From then on, `just switch` applies changes. Only the owner runs it.
 
 ### Mac App Store
 
-`masApps` in `hosts/behemoth/default.nix` stays empty on purpose. The Homebrew
+`hosts/behemoth/default.nix` does not set `masApps`, on purpose. The Homebrew
 `mas` integration was unreliable on Apple Silicon. Install these from the App
 Store, or with `nix run nixpkgs#mas -- install <id>`.
 

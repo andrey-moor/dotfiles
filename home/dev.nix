@@ -20,6 +20,7 @@
     ./dev/nix.nix
     ./dev/opencode.nix
     ./dev/poppler.nix
+    ./dev/runtimes.nix
     ./dev/rust.nix
     ./dev/terraform.nix
     ./dev/vscode.nix

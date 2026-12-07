@@ -16,6 +16,9 @@ jobs:
         with:
           token: ${{ secrets.FLAKE_UPDATE_TOKEN }}
           pr-title: "chore: weekly flake.lock update"
+          # A squash merge of a one-commit PR takes the commit's message, not
+          # the PR title, so both must follow the commit rule.
+          commit-msg: "chore: weekly flake.lock update"
           pr-labels: dependencies
       - name: Enable auto-merge (waits on required checks)
         if: steps.update.outputs.pull-request-number != ''

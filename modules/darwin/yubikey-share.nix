@@ -13,7 +13,12 @@
 #     bind to one interface. While it runs, anyone who can reach TCP 7575 on
 #     this Mac can take a shared device.
 
-{ lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   app = "/Applications/VirtualHereServerUniversal.app";
@@ -24,7 +29,7 @@ let
   # Enforced on every start. The server rewrites config.ini while it runs and
   # keeps its own keys there, so the file is patched, not replaced.
   settings = {
-    ServerName = "behemoth";
+    ServerName = config.networking.hostName;
     # Share YubiKeys only (USB vendor 0x1050). Without this every USB device on
     # the Mac is on offer, microphone and dock included.
     AllowedDevices = "1050/*";

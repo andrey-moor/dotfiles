@@ -1,8 +1,8 @@
 # home/linux.nix -- home-manager modules for the non-NixOS Linux host
 #
-# Only rocinante imports it. A NixOS host imports linux/{firefox,wayvnc}.nix
-# directly, because the Arch-era intune.nix (portal/broker stack, x86_64 .debs)
-# must not follow it there.
+# Only rocinante imports it, while it runs Arch. intune.nix is the Arch-era
+# portal and broker stack (x86_64 .debs). A NixOS host should import
+# linux/{firefox,wayvnc}.nix directly instead of this bundle.
 # Host-specific: edge.nix (rocinante, x86_64).
 
 {
