@@ -123,7 +123,8 @@
         sops-nix.homeManagerModules.sops
       ];
 
-      # NixOS: home-manager as a NixOS module, with homeBase, and sops-nix,
+      # NixOS: home-manager as a NixOS module, with homeBase, and sops-nix.
+      # nixosConfigurations.rocinante and its VM test load the same modules,
       # with nixosArgs as specialArgs.
       nixosArgs = {
         inherit inputs user;
@@ -212,8 +213,10 @@
         default = import ./shell.nix { pkgs = mkPkgs system; };
       });
 
-      # Each test throws while it is evaluated, so CI's
-      # `nix flake check --no-build` runs it without building anything.
+      # The first three throw while they are evaluated, so CI's
+      # `nix flake check --no-build` runs them without building anything.
+      # The rocinante VM tests boot x86_64 NixOS under KVM. They exist for
+      # that system only, and CI builds them in their own jobs.
       checks = forAllSystems (
         system:
         let
@@ -224,6 +227,14 @@
           theme = pkgs.writeText "theme-test" (import ./tests/theme.nix { inherit pkgs; });
           imports = pkgs.writeText "imports-test" (import ./tests/imports.nix { inherit lib self user; });
           hostnames = pkgs.writeText "hostnames-test" (import ./tests/hostnames.nix { inherit lib self; });
+        }
+        // lib.optionalAttrs (system == "x86_64-linux") {
+          rocinante-desktop = pkgs.testers.runNixOSTest (
+            import ./tests/rocinante-desktop.nix { inherit pkgs nixosArgs nixosBase; }
+          );
+          rocinante-unlock = pkgs.testers.runNixOSTest (
+            import ./tests/rocinante-unlock.nix { hostConfig = self.nixosConfigurations.rocinante.config; }
+          );
         }
       );
     };
