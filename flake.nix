@@ -98,6 +98,9 @@
           ];
         };
 
+      # The one user on every host. Modules get it as the `user` argument.
+      user = "andreym";
+
       # Home-manager modules loaded on every host, before the host's own imports.
       homeBase = [
         ./home
@@ -111,19 +114,19 @@
         let
           system = "aarch64-darwin";
           pkgs = mkPkgs system;
-          dotfilesDir = "/Users/andreym/Documents/dotfiles";
+          dotfilesDir = "/Users/${user}/Documents/dotfiles";
           mkDarwin =
             hostModule:
             darwin.lib.darwinSystem {
               inherit system;
-              specialArgs = { inherit inputs dotfilesDir; };
+              specialArgs = { inherit inputs user dotfilesDir; };
               modules = [
                 { nixpkgs.pkgs = lib.mkDefault pkgs; }
                 home-manager.darwinModules.home-manager
                 {
                   home-manager.useGlobalPkgs = true;
                   home-manager.useUserPackages = true;
-                  home-manager.extraSpecialArgs = { inherit inputs dotfilesDir; };
+                  home-manager.extraSpecialArgs = { inherit inputs user dotfilesDir; };
                   home-manager.sharedModules = homeBase;
                 }
                 inputs.determinate.darwinModules.default
@@ -139,17 +142,18 @@
       # x86_64 Arch Linux workstation (standalone home-manager)
       homeConfigurations.rocinante =
         let
-          dotfilesDir = "/home/andreym/dotfiles";
+          homeDirectory = "/home/${user}";
+          dotfilesDir = "${homeDirectory}/dotfiles";
         in
         home-manager.lib.homeManagerConfiguration {
           pkgs = mkPkgs "x86_64-linux";
 
-          extraSpecialArgs = { inherit inputs dotfilesDir; };
+          extraSpecialArgs = { inherit inputs user dotfilesDir; };
 
           modules = [
             {
-              home.username = "andreym";
-              home.homeDirectory = "/home/andreym";
+              home.username = user;
+              home.homeDirectory = homeDirectory;
             }
           ]
           ++ homeBase

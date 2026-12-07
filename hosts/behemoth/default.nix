@@ -13,7 +13,8 @@
 }:
 
 let
-  # Named once, in modules/darwin/default.nix.
+  # Named once, in flake.nix. modules/darwin/default.nix sets it as
+  # system.primaryUser.
   user = config.system.primaryUser;
 in
 {

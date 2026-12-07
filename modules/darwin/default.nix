@@ -1,12 +1,17 @@
 # modules/darwin/default.nix -- Darwin (macOS) base configuration
 #
-# Imported by hosts/behemoth. The single macOS user is named once, as
-# `system.primaryUser`. Every other darwin module reads it from there.
+# Imported by every Mac. The user name comes from flake.nix as the `user`
+# argument and is set here as `system.primaryUser`. Every other darwin module
+# reads it from there.
 
-{ config, pkgs, ... }:
+{
+  config,
+  pkgs,
+  user,
+  ...
+}:
 
 let
-  user = config.system.primaryUser;
   inherit (config.users.users.${user}) home;
 in
 {
@@ -25,7 +30,7 @@ in
     system.stateVersion = 6;
 
     # Primary user for homebrew and other user-specific options
-    system.primaryUser = "andreym";
+    system.primaryUser = user;
 
     # Shells
     programs.zsh.enable = true;
