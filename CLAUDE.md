@@ -20,7 +20,10 @@ The host defaults to this machine's name, `uname -n` up to the first dot. For an
 `nixos-rebuild` (or `nh os`) for `nixosConfigurations`, and the home-manager activation package
 for `homeConfigurations`. `just switch --plain` skips nh. A switch stops when the host's kind does not
 match `uname`, and warns when the host is not this machine. `DRY_RUN=1` prints the commands instead of
-running them.
+running them. rocinante is in both `nixosConfigurations` and `homeConfigurations` until its re-image.
+For such a host `scripts/host` picks nixos on a machine with `/etc/NIXOS` and home anywhere else.
+`HOST_KIND=nixos` or `HOST_KIND=home` overrides that, and `HOST_NIXOS_MARKER=<file>` replaces the
+`/etc/NIXOS` probe for a test.
 
 ## Architecture
 
@@ -35,7 +38,8 @@ running them.
 `flake.nix` is hand-rolled — no builder lib, no filesystem magic. It names every host explicitly:
 
 - `darwinConfigurations.behemoth = mkDarwin ./hosts/behemoth` → `darwin.lib.darwinSystem` (nix-darwin + home-manager as a darwin module). Every Mac is one such line.
-- `homeConfigurations.rocinante` → `home-manager.lib.homeManagerConfiguration` (standalone HM on foreign Linux; P7 will move it to NixOS)
+- `homeConfigurations.rocinante` → `home-manager.lib.homeManagerConfiguration` (standalone HM on the Arch install that runs there today, `hosts/rocinante/arch.nix`). Deleted on re-image day.
+- `nixosConfigurations.rocinante` → `nixpkgs.lib.nixosSystem` (NixOS + home-manager as a NixOS module, sops-nix, disko, lanzaboote, nixos-hardware; `hosts/rocinante/default.nix`). The config the machine gets when it is re-imaged. One host, so no `mkNixos` helper.
 
 Shared pieces, all inline in `flake.nix`:
 - **`user`** — the one user name, bound once. Modules take it as the `user` function argument.
@@ -43,6 +47,7 @@ Shared pieces, all inline in `flake.nix`:
 - **`mkDarwin hostModule`** — the nix-darwin system for one Mac: `aarch64-darwin`, `mkPkgs`, the home-manager wiring with `homeBase` as shared modules, the Determinate and nix-homebrew modules, then the host module.
 - **`specialArgs` / `extraSpecialArgs` = `{ inherit inputs user dotfilesDir; }`** — `dotfilesDir` is derived from `user` per platform (`/Users/<user>/Documents/dotfiles` on a Mac, `/home/<user>/dotfiles` on Linux), not an option. Modules take it as a function argument.
 - **`homeBase`** — `./home` (HM base: stateVersion, the nixpkgs release check, `$DOTFILES`, xdg, core packages) + `sops-nix.homeManagerModules.sops`, applied on every host.
+- **`nixosBase` / `nixosArgs`** — the modules every NixOS system loads (home-manager with `homeBase`, sops-nix) and its `specialArgs`. `nixosConfigurations.rocinante` and the `rocinante-desktop` VM test both use them.
 - `formatter.<system> = pkgs.nixfmt`, `devShells.<system>.default = import ./shell.nix` and `checks.<system>` (see Checks below) for `x86_64-linux`, `aarch64-linux`, `aarch64-darwin` (`x86_64-darwin` is dropped — nixpkgs 26.11 no longer evaluates it).
 
 Each `hosts/<host>/default.nix` is a self-contained plain module: its own `imports` list plus its config. The flake only supplies `system`, `pkgs`, `user`, `dotfilesDir` and the HM wiring.
@@ -58,7 +63,7 @@ Layout:
   - `darwin` / `linux` — platform-only members
 - `home/{shell,dev,linux,profiles}/*.nix` — the feature files themselves.
 - `modules/darwin/{default,containers,homebrew,yubikey-share}.nix` — macOS system-level (nix-darwin) modules, imported explicitly by each Mac's host file. `default.nix` sets `system.primaryUser` from the `user` argument; the other darwin modules and the host read it from there.
-- `modules/nixos/{base,containers,desktop-hyprland,desktop-theme}.nix` — NixOS system modules. No host imports them yet. The NixOS desktop layer waits for rocinante's NixOS config.
+- `modules/nixos/{base,containers,desktop-hyprland,desktop-theme}.nix` — NixOS system modules, imported by `hosts/rocinante/common.nix`. They take the user name from the `user` argument.
 
 A host imports the bundles it wants plus any one-off feature files (e.g. rocinante adds `home/dev/lmstudio.nix`).
 
@@ -95,8 +100,8 @@ These 8 modules keep options, under their existing `modules.*` names. Hosts set 
 |-------------|--------------------|
 | `modules.darwin.homebrew` | `casks`, `brews`, `masApps` |
 | `modules.linux.intune` | `debug` |
-| `modules.linux.wayvnc` | `passwordFile`, `address` (no default, every host states it), `monitor`, `gpu`, `renderCursor` |
-| `modules.nixos.desktop` | `monitor`, `terminal`, `greeting`, `extraExecOnce` (the compositor, greeter and session) |
+| `modules.linux.wayvnc` | `passwordFile`, `address` (no default, every host states it), `monitor` (the output passed as `--output`, null for wayvnc's choice), `gpu`, `renderCursor` |
+| `modules.nixos.desktop` | `monitor` (no default), `terminal`, `extraExecOnce` (the compositor, greeter and session) |
 | `modules.nixos.desktop.theme` | `name`, `cursorSize` (the host's palette, handed to every home-manager user) |
 | `modules.desktop.theme` | `name`, `cursorSize`, read-only `data` (the home-manager side the role modules read), plus `modules.desktop.terminalDesktopEntry` |
 | `modules.shell.git` | `userName`, `userEmail`, `signingKey`, `signingFormat`, `signer` |
@@ -106,7 +111,7 @@ A value no host sets is a `let` binding in its module, not an option.
 
 ### Formatting & Lint
 
-`nix fmt` uses `pkgs.nixfmt`. `just fmt` formats. `scripts/lint` is the gate: `nixfmt --check` over `git ls-files '*.nix'`, `statix check .`, `deadnix --fail`, `shellcheck -S warning` over the tracked scripts, and `actionlint`. `just lint` and the CI `lint` job both run it. CI runs that job alongside `flake-check` and the two per-host builds.
+`nix fmt` uses `pkgs.nixfmt`. `just fmt` formats. `scripts/lint` is the gate: `nixfmt --check` over `git ls-files '*.nix'`, `statix check .`, `deadnix --fail`, `shellcheck -S warning` over the tracked scripts, and `actionlint`. `just lint` and the CI `lint` job both run it. CI runs that job alongside `flake-check`, the per-host builds (`build-behemoth`, `build-rocinante` for Arch, `build-rocinante-nixos`) and `test-rocinante-desktop`. The two rocinante NixOS jobs first run `scripts/ci-free-disk`, because the runner's free disk is smaller than the closure. `.github/workflows/unlock.yaml` runs the unlock VM test when its inputs change.
 
 `statix.toml` disables `repeated_keys` (flat dotted paths like `home.packages` / `programs.git.enable` are the nixpkgs idiom here).
 
@@ -115,8 +120,13 @@ A value no host sets is a `let` binding in its module, not an option.
 `checks.<system>` holds three eval tests. Each one throws while it is evaluated, so `nix flake check --no-build --all-systems` (the CI `flake-check` job) runs them without building anything:
 
 - `theme` (`tests/theme.nix`) — the theme library. `just test-theme` prints its result.
-- `imports` (`tests/imports.nix`) — fails when a `.nix` file under `home/` or `modules/` is loaded by no host. It reads each configuration's module `graph`, and evaluates the home-manager user inside a nix-darwin or NixOS host again to read that graph too. An allow-list in the file covers the NixOS desktop layer, which has no host yet. Delete the list when rocinante's NixOS config imports that layer.
+- `imports` (`tests/imports.nix`) — fails when a `.nix` file under `home/` or `modules/` is loaded by no host. It reads each configuration's module `graph`, and evaluates the home-manager user inside a nix-darwin or NixOS host again to read that graph too. On rocinante's re-image day it names the Arch-only home modules to delete.
 - `hostnames` (`tests/hostnames.nix`) — fails when a nix-darwin or NixOS host sets a `networking.hostName` that differs from its name in `flake.nix`. `just` and `darwin-rebuild` pick the configuration by host name.
+
+`checks.x86_64-linux` also holds two NixOS VM tests. They need x86_64 Linux with KVM, so `--no-build` only evaluates them and CI builds them in their own jobs:
+
+- `rocinante-desktop` (`tests/rocinante-desktop.nix`) — boots `hosts/rocinante/common.nix` with the flake's `nixosBase`: greetd autologin into Hyprland, the lock at start, the headless output `VNC`, wayvnc on loopback only with a password, sshd, tailscaled, Docker.
+- `rocinante-unlock` (`tests/rocinante-unlock.nix`) — a software TPM, `hosts/rocinante/unlock.nix` and the host's crypttab options: the root unlocks without a passphrase, PCR 15 is measured, and the TPM refuses a second volume enrolled with the same policy. Secure Boot and lanzaboote are not in it.
 
 A new file is only seen by the flake once git tracks it (`git add -N` is enough).
 
@@ -138,7 +148,7 @@ Frequently-edited configs live in `config/{nvim,nushell,alacritty}` and are depl
 ## Hosts
 
 - **behemoth**: macOS workstation (aarch64-darwin)
-- **rocinante**: x86_64 Arch Linux (Omarchy) workstation, accessed via Tailscale
+- **rocinante**: x86_64 Framework Desktop, accessed via Tailscale. Runs Arch Linux (Omarchy) with standalone home-manager today, and NixOS (`nixosConfigurations.rocinante`) after its re-image
 
 ### Behemoth (macOS)
 
@@ -179,7 +189,9 @@ hand: as a user process it cannot take the key from macOS.
 
 ### Rocinante (Tailscale)
 
-x86_64 Arch Linux (Omarchy) workstation, accessed via Tailscale SSH.
+x86_64 Framework Desktop, accessed via Tailscale SSH. It runs Arch Linux (Omarchy) until it is
+re-imaged as NixOS. Until then both configurations exist: `hosts/rocinante/arch.nix`
+(`homeConfigurations.rocinante`) and `hosts/rocinante/default.nix` (`nixosConfigurations.rocinante`).
 
 **Access:** `ssh rocinante` (via Tailscale SSH)
 **Dotfiles:** `/home/andreym/dotfiles` (git clone)
@@ -194,14 +206,24 @@ HOME_MANAGER_BACKUP_EXT=backup ./result/activate  # home-manager from flake.lock
 - Native x86_64 — no Rosetta needed
 - See `hosts/rocinante/README.md` for full setup instructions
 
-### NixOS desktop layer (no host yet)
+**NixOS host (after the re-image):** `hosts/rocinante/default.nix` imports `hardware.nix`
+(nixos-hardware's `framework-desktop-amd-ai-max-300-series`, firmware, fwupd, iwd and
+networkd), `disko.nix` (one disk, LUKS2 + btrfs, the device set by the install command),
+`secureboot.nix` (lanzaboote, keys made and enrolled on the machine), `unlock.nix` (TPM2
+unlock bound to PCR 7 and PCR 15, the `luks-tpm2-enroll` command) and `common.nix` (user,
+Tailscale, Docker, the desktop, home-manager). The VM test boots `common.nix` alone.
+No monitor is attached: greetd logs the user in at boot, Hyprland locks at once and draws on a
+headless output `VNC`, and wayvnc serves it on loopback, reached with `ssh -L`. The user's
+password hash is a sops secret that does not exist yet: `hasPasswordSecret` in `default.nix`
+stays false until the install-day commit adds `secrets/rocinante.yaml`.
+`hosts/rocinante/README.md` is the install runbook and lists what to delete on re-image day.
 
-`modules/nixos/` and the desktop pieces (`home/linux/desktop.nix`, `home/linux/desktop/`,
-`home/linux/theme.nix`, `themes/`, `lib/theme.nix`) have no host. They wait for rocinante's
-NixOS config. `modules/nixos/desktop-hyprland.nix` owns the compositor, greeter and session.
-Every other role is a plain home-manager module under `home/linux/desktop/`, as Desktop
-Roles above describes. `checks.theme` and `just test-theme` still test the theme library.
-`checks.imports` allows exactly these files to stay unimported, through the list in `tests/imports.nix`.
+### NixOS desktop layer
+
+`modules/nixos/desktop-hyprland.nix` owns the compositor, greeter and session. Every other
+role is a plain home-manager module under `home/linux/desktop/`, as Desktop Roles above
+describes. rocinante's NixOS host imports both. `checks.theme` and `just test-theme` test the
+theme library.
 
 ## Adding a host
 
@@ -215,10 +237,10 @@ A new Mac, for example `newmac`:
 
 The first switch on the machine is `scripts/bootstrap newmac` from the clone. It needs only Nix, not `just` or the dev shell, and the host name is required while the machine is still called something else. The switch sets the machine's name to `newmac`. After that `just switch` finds the host by `uname -n`.
 
-A Linux host with standalone home-manager is a `homeConfigurations.<name>` block in `flake.nix` like rocinante's, plus `hosts/<name>/default.nix`. No `nixosConfigurations` exist yet. The scripts already handle them, and both checks read them.
+A NixOS host is a `nixosConfigurations.<name>` block in `flake.nix` like rocinante's (`nixosBase` plus its host directory), with a CI build job like `build-rocinante-nixos`. A Linux host with standalone home-manager is a `homeConfigurations.<name>` block like rocinante's Arch one. The scripts handle both, and both checks read them.
 
 ## Notes
 
 - Uses Determinate Nix installer (`nix.enable = false` in darwin config)
 - A new `.nix` file under `home/` or `modules/` does nothing until something imports it — add it to a bundle or a host. `checks.imports` fails until you do
-- Cross-module coupling is explicit: `home/linux/wayvnc-resolution.nix` imports `home/linux/wayvnc.nix` directly
+- Cross-module coupling is explicit: a module that needs another imports it directly, as `modules/nixos/desktop-hyprland.nix` imports `desktop-theme.nix`
