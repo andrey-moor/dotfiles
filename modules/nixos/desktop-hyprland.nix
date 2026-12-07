@@ -82,12 +82,16 @@ let
   luaTable =
     attrs: "{ " + concatStringsSep ", " (mapAttrsToList (k: v: "${k} = ${luaStr v}") attrs) + " }";
 
+  # The autologin session at boot (initial_session below) starts locked.
+  # start-hyprland passes everything after `--` to Hyprland
+  # (start/src/main.cpp). --locked-cmd makes Hyprland lock the session before
+  # it runs any client or exec, then spawn the locker (src/main.cpp,
+  # src/Compositor.cpp, initServer). If hyprlock fails to start, the session
+  # stays locked with no way in. If Hyprland crashes while locked,
+  # start-hyprland starts it again with --locked (start/src/core/Instance.cpp).
+  lockedSessionCommand = "${sessionCommand} -- --locked-cmd ${getExe pkgs.hyprlock}";
+
   execOnce = [
-    # Lock first. greetd logs the user in by itself at boot (initial_session
-    # below), so the session must not be usable before someone types the
-    # password. hyprlock locks at once: it has no grace period by default.
-    # ext-session-lock keeps the screen locked if hyprlock dies.
-    "hyprlock"
     # Hand the session to systemd: greetd-launched Hyprland does not activate
     # graphical-session.target by itself, and user units WantedBy it (wayvnc)
     # otherwise stay dead. DISPLAY is for user units that talk to XWayland.
@@ -167,7 +171,7 @@ in
     extraExecOnce = mkOption {
       type = types.listOf types.str;
       default = [ ];
-      description = "Extra commands run once at compositor start, after the lock and the session start. Lets a host add autostarts, such as creating its headless output, without this module knowing about them.";
+      description = "Extra commands run once at compositor start, after the session start. The autologin session is already locked by then. Lets a host add autostarts, such as creating its headless output, without this module knowing about them.";
     };
   };
 
@@ -202,10 +206,10 @@ in
     services.greetd = {
       enable = true;
       # The first session of each boot starts without a login, so a restart
-      # brings the desktop back with nobody at the machine. The session locks
-      # itself at once (execOnce above). After a logout tuigreet asks.
+      # brings the desktop back with nobody at the machine. It starts locked
+      # (lockedSessionCommand above). After a logout tuigreet asks.
       settings.initial_session = {
-        command = "${sessionCommand}";
+        command = lockedSessionCommand;
         inherit user;
       };
       settings.default_session = {
