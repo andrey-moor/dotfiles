@@ -212,9 +212,13 @@ in
             machine.screenshot("locked")
             # The terminal binding (SUPER + RETURN in bindings.lua) must not
             # open a window while the session is locked.
+            # Session autostarts such as vicinae map windows behind the lock,
+            # so compare with the clients from before the key.
+            before = sorted(c["address"] for c in clients())
             machine.send_key("meta_l-ret")
             time.sleep(10)
-            assert clients() == [], clients()
+            after = clients()
+            assert sorted(c["address"] for c in after) == before, after
             machine.fail("pgrep -u ${user} -x alacritty")
             assert locked(), monitors()
 
