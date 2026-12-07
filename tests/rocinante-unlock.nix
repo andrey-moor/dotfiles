@@ -54,6 +54,9 @@ in
 {
   name = "rocinante-unlock";
 
+  # A boot that waits for a line that never comes must not hold CI for an hour.
+  globalTimeout = 1200;
+
   nodes.machine =
     { pkgs, ... }:
     {
@@ -86,6 +89,14 @@ in
         # host does there.
         boot.initrd.systemd.services.panic-on-fail.enable = false;
       };
+      # The positive control for the shell probe below. Same failed boot,
+      # but with the emergency shell the host turns off.
+      specialisation.unmeasured-open.configuration = {
+        imports = [ (luksRoot "/dev/vdb") ];
+        boot.kernelParams = lib.mkAfter [ "systemd.tpm2_measured_os=0" ];
+        boot.initrd.systemd.services.panic-on-fail.enable = false;
+        boot.initrd.systemd.emergencyAccess = lib.mkForce true;
+      };
 
       system.stateVersion = "27.05";
     };
@@ -104,6 +115,7 @@ in
       import hashlib
       import hmac
       import json
+      import time
 
       zero = "${zero}"
       policy_mismatch = "Current policy digest does not match stored policy digest"
@@ -133,6 +145,27 @@ in
           machine.succeed("sync")
           machine.crash()
           machine.start()
+
+
+      refused = "PCR 15 is all zeros after the unlock, refusing to boot"
+
+
+      def shell_answers():
+          # Type a command on the keyboard and on the serial line. A shell
+          # runs it and the kernel log, which reaches the serial console,
+          # shows the sum. The typed text holds no "42", so an echo of the
+          # typing cannot match.
+          probe = "echo shell-probe-$((40+2)) > /dev/kmsg\n"
+          time.sleep(5)
+          for _ in range(3):
+              machine.send_chars("\n" + probe)
+              machine.send_console("\n" + probe)
+              try:
+                  machine.wait_for_console_text("shell-probe-42", timeout=20)
+                  return True
+              except Exception:
+                  pass
+          return False
 
 
       def refused_on_policy(command):
@@ -222,7 +255,20 @@ in
 
       with subtest("an unlock without a measurement stops the boot in the initrd, with no shell"):
           boot_once("(unmeasured)")
-          machine.wait_for_console_text("PCR 15 is all zeros after the unlock, refusing to boot")
-          machine.wait_for_console_text("the root account is locked")
+          machine.wait_for_console_text(refused, timeout=300)
+          machine.wait_for_console_text("Reached target Emergency Mode", timeout=300)
+          assert not shell_answers(), "the initrd gave a shell after the failed check"
+
+      # sulogin writes its refusal to the display, which the serial log does
+      # not carry. So the probe above is a behaviour check, and this boot
+      # shows that it does find a shell where one is allowed.
+      with subtest("the shell probe finds the emergency shell when it is allowed"):
+          machine.crash()
+          machine.start()
+          machine.wait_for_unit("multi-user.target")
+          boot_once("(unmeasured-open)")
+          machine.wait_for_console_text(refused, timeout=300)
+          machine.wait_for_console_text("Reached target Emergency Mode", timeout=300)
+          assert shell_answers(), "the probe did not reach the allowed emergency shell"
     '';
 }
