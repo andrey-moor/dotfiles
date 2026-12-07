@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Apply a host's configuration to this machine. `just switch` runs it.
+#
+#   scripts/switch [--plain] [host]
+#
+# host defaults to this machine's name (scripts/host). nh builds, shows which
+# packages change, then applies. It is used when present, and --plain skips
+# it. A home-manager host is built and activated with
+# HOME_MANAGER_BACKUP_EXT=backup.
+#
+# DRY_RUN=1 prints the commands instead of running them. The host lookup and
+# the checks still run.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+cd "$here/.."
+
+usage() {
+  sed -n '4p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 64
+}
+
+run() {
+  if [ -n "${DRY_RUN:-}" ]; then
+    printf '%s\n' "$*"
+  else
+    "$@"
+  fi
+}
+
+plain=
+if [ "${1:-}" = --plain ]; then
+  plain=1
+  shift
+fi
+[ $# -le 1 ] || usage
+
+host=$("$here/host" name "${1:-}")
+kind=$("$here/host" kind "$host")
+"$here/host" guard "$host" "$kind"
+
+# nh is installed by this config. The plain command covers a system that does
+# not have it yet.
+use_nh() { [ -z "$plain" ] && command -v nh >/dev/null; }
+
+case "$kind" in
+  darwin)
+    if use_nh; then
+      run nh darwin switch --hostname "$host" .
+    else
+      run sudo darwin-rebuild switch --flake ".#$host"
+    fi
+    ;;
+  nixos)
+    if use_nh; then
+      run nh os switch --hostname "$host" .
+    else
+      run sudo nixos-rebuild switch --flake ".#$host"
+    fi
+    ;;
+  home)
+    run nix build ".#homeConfigurations.$host.activationPackage"
+    run env HOME_MANAGER_BACKUP_EXT=backup ./result/activate
+    ;;
+esac

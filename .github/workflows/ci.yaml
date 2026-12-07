@@ -12,21 +12,9 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-      # Mirrors `just lint`. Directory args to `nix fmt` are deprecated, so the
-      # file list comes from git.
-      - name: nixfmt --check
-        run: nix fmt -- --check $(git ls-files '*.nix')
-      - name: statix
-        run: nix run --inputs-from . nixpkgs#statix -- check .
-      - name: deadnix
-        run: nix run --inputs-from . nixpkgs#deadnix -- --fail
-      # Several scripts call sudo. Warnings and errors fail, style notes do not.
-      - name: shellcheck
-        run: nix run --inputs-from . nixpkgs#shellcheck -- -S warning $(git ls-files scripts)
-      # A workflow with an invalid expression does not run at all, so no check
-      # goes red. This catches it. SC2046 is the deliberate word splitting above.
-      - name: actionlint
-        run: nix run --inputs-from . nixpkgs#actionlint -- -ignore SC2046
+      # The same gate as `just lint`. The log has a header per tool.
+      - name: scripts/lint
+        run: scripts/lint
 
   # Boots config/containers/compose.yaml exactly as pinned and waits until every
   # service reports healthy. Renovate's image updates have to pass this.

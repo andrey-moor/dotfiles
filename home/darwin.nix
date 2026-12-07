@@ -1,4 +1,4 @@
-# home/darwin.nix -- home-manager modules only the macOS host gets
+# home/darwin.nix -- home-manager modules every Mac gets
 
 {
   imports = [

@@ -38,11 +38,13 @@ Last checked against the real machine: 2026-11-15.
    nix run nixpkgs#git -- clone https://github.com/andrey-moor/dotfiles ~/Documents/dotfiles
    cd ~/Documents/dotfiles
    ```
-4. **Bootstrap.** The dev shell supplies `just` and `git`.
+4. **Bootstrap.** The script needs only Nix. Name the host, because the new
+   Mac is not called `behemoth` yet. It warns that the names differ and goes on.
    ```bash
-   nix develop --command just bootstrap
+   scripts/bootstrap behemoth
    ```
-   This builds the system and runs the first `darwin-rebuild switch`. It
+   This builds the system and runs the first `darwin-rebuild switch`, which
+   also sets the machine's name. It
    installs Homebrew itself, so do not install Homebrew by hand. Some casks
    ask for the account password. If it stops with "Unexpected files in /etc",
    rename the files the way the message says and run it again.
@@ -82,7 +84,7 @@ From then on, `just switch` applies changes. Only the owner runs it.
 
 ### Mac App Store
 
-`masApps` in `hosts/behemoth/default.nix` stays empty on purpose. The Homebrew
+`hosts/behemoth/default.nix` does not set `masApps`, on purpose. The Homebrew
 `mas` integration was unreliable on Apple Silicon. Install these from the App
 Store, or with `nix run nixpkgs#mas -- install <id>`.
 

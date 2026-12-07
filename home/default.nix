@@ -16,6 +16,10 @@ with lib;
     # Home-manager state version
     home.stateVersion = mkDefault "24.05";
 
+    # Some packages come from pkgs.main (nixpkgs master), so home-manager and
+    # nixpkgs releases differ on purpose.
+    home.enableNixpkgsReleaseCheck = false;
+
     # Export DOTFILES for shell scripts (nushell nix-switch/nix-update,
     # linux/intune.nix) on every host, regardless of enabled modules.
     home.sessionVariables.DOTFILES = dotfilesDir;

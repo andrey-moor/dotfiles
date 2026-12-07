@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2016  # the ${...} in single quotes is Nix code
+# Find the host that switch, build and bootstrap act on, and the kind of
+# flake output that holds it. scripts/switch, scripts/build and
+# scripts/bootstrap call it.
+#
+#   scripts/host name [host]          print host, or this machine's name when
+#                                     host is empty or missing
+#   scripts/host kind <host>          print darwin, nixos or home. An unknown
+#                                     host is an error that lists the known ones
+#   scripts/host guard <host> <kind>  stop when this OS cannot apply that kind,
+#                                     warn when host is not this machine
+#
+# This machine's name is `uname -n` up to the first dot. The lookup reads the
+# flake as git+file, so it sees tracked files only, like `nix build .#...`.
+# It runs under macOS's own bash 3.2 on a new Mac.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+
+usage() {
+  sed -n '7,12p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 64
+}
+
+say() { printf '%s\n' "$*" >&2; }
+die() {
+  say "error: $*"
+  exit 1
+}
+
+machine() { uname -n | cut -d. -f1; }
+
+# flake_eval <expr>: evaluate <expr> with f bound to the flake and h to $HOST_NAME
+flake_eval() {
+  ROOT="$root" nix eval --raw --impure --option warn-dirty false --expr "
+    let
+      f = builtins.getFlake \"git+file://\${builtins.getEnv \"ROOT\"}\";
+      h = builtins.getEnv \"HOST_NAME\";
+    in $1"
+}
+
+name() {
+  if [ -n "$1" ]; then
+    printf '%s\n' "$1"
+  else
+    machine
+  fi
+}
+
+kind() {
+  local found
+  found=$(HOST_NAME="$1" flake_eval '
+    if f ? darwinConfigurations.${h} then "darwin"
+    else if f ? nixosConfigurations.${h} then "nixos"
+    else if f ? homeConfigurations.${h} then "home"
+    else ""')
+  if [ -z "$found" ]; then
+    die "flake.nix has no host named \"$1\". Known hosts:
+$(known)
+Pick one with: just --set host <name> <recipe>
+On a machine without just: scripts/bootstrap <name>"
+  fi
+  printf '%s\n' "$found"
+}
+
+# known: one line per kind that has hosts, for example "  darwin: behemoth"
+known() {
+  HOST_NAME="" flake_eval '
+    builtins.concatStringsSep "\n" (
+      builtins.concatMap (
+        k:
+        let names = builtins.attrNames (f."${k}Configurations" or { });
+        in if names == [ ] then [ ] else [ "  ${k}: ${builtins.concatStringsSep " " names}" ]
+      ) [ "darwin" "nixos" "home" ]
+    )'
+}
+
+guard() {
+  local host=$1 kind=$2 os this
+  os=$(uname)
+  case "$kind:$os" in
+    darwin:Darwin | nixos:Linux | home:Linux) ;;
+    *) die "$host is a $kind host and cannot be applied on $os" ;;
+  esac
+  this=$(machine)
+  [ "$host" = "$this" ] || say "warning: applying host $host on machine $this"
+}
+
+cmd=${1:-}
+[ -n "$cmd" ] || usage
+shift
+case "$cmd" in
+  name)
+    [ $# -le 1 ] || usage
+    name "${1:-}"
+    ;;
+  kind)
+    [ $# -eq 1 ] || usage
+    kind "$1"
+    ;;
+  guard)
+    [ $# -eq 2 ] || usage
+    guard "$1" "$2"
+    ;;
+  *) usage ;;
+esac

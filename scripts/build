@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Build a host's configuration without applying it. The ./result symlink
+# points at the build. `just build` runs it.
+#
+#   scripts/build [host]
+#
+# host defaults to this machine's name (scripts/host). Any host can be built
+# on any machine that has a builder for its system.
+#
+# DRY_RUN=1 prints the command instead of running it. The host lookup still
+# runs.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+cd "$here/.."
+
+usage() {
+  sed -n '5p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 64
+}
+
+run() {
+  if [ -n "${DRY_RUN:-}" ]; then
+    printf '%s\n' "$*"
+  else
+    "$@"
+  fi
+}
+
+[ $# -le 1 ] || usage
+
+host=$("$here/host" name "${1:-}")
+kind=$("$here/host" kind "$host")
+
+case "$kind" in
+  darwin) run nix build ".#darwinConfigurations.$host.system" ;;
+  nixos) run nix build ".#nixosConfigurations.$host.config.system.build.toplevel" ;;
+  home) run nix build ".#homeConfigurations.$host.activationPackage" ;;
+esac

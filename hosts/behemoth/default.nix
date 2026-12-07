@@ -13,7 +13,8 @@
 }:
 
 let
-  # Named once, in modules/darwin/default.nix.
+  # Named once, in flake.nix. modules/darwin/default.nix sets it as
+  # system.primaryUser.
   user = config.system.primaryUser;
 in
 {
@@ -104,9 +105,9 @@ in
       "firebase-cli"
       "supabase"
     ];
-    # Mac App Store apps are installed by hand, see README.md.
-    # nix-homebrew's brew-bundle mas integration is flaky on Apple Silicon.
-    masApps = { };
+    # Mac App Store apps are installed by hand, see README.md, so masApps is
+    # not set. nix-homebrew's brew-bundle mas integration is flaky on Apple
+    # Silicon.
   };
 
   # Home-manager user configuration
@@ -130,7 +131,6 @@ in
 
       # home.stateVersion comes from home/default.nix. Username and home
       # directory come from users.users (home-manager's nix-darwin module).
-      home.enableNixpkgsReleaseCheck = false; # Using pkgs.main for some packages
 
       # Copy Nix GUI apps into ~/Applications/Home Manager Apps so Spotlight
       # and Raycast index them. Symlinks (linkApps, the default below state
@@ -145,8 +145,6 @@ in
 
       # Common packages (not tied to specific modules)
       home.packages = with pkgs; [
-        uv # Python package runner (uvx)
-        nodejs # Node.js runtime (npx)
         # goose-cli  # AI coding agent — BLOCKED: nixpkgs v1.23.2 broken, upstream flake broken (block/goose#8514)
         qemu # VM emulation (qemu-img, qemu-system-*)
         (ghidra.withExtensions (_exts: [ ghidra-extensions.ghydramcp ])) # RE toolkit with MCP bridge

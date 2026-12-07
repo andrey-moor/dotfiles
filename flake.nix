@@ -18,7 +18,7 @@
 
     # Platform support
     darwin = {
-      url = "github:LnL7/nix-darwin/master";
+      url = "github:nix-darwin/nix-darwin/master";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Determinate's nix-darwin module: manages nix.custom.conf and
@@ -98,6 +98,9 @@
           ];
         };
 
+      # The one user on every host. Modules get it as the `user` argument.
+      user = "andreym";
+
       # Home-manager modules loaded on every host, before the host's own imports.
       homeBase = [
         ./home
@@ -105,47 +108,52 @@
       ];
     in
     {
-      # macOS workstation
-      darwinConfigurations.behemoth =
+      # Macs: nix-darwin with home-manager as a darwin module. A new Mac is
+      # one line here plus its hosts/<name>/default.nix.
+      darwinConfigurations =
         let
           system = "aarch64-darwin";
           pkgs = mkPkgs system;
-          dotfilesDir = "/Users/andreym/Documents/dotfiles";
+          dotfilesDir = "/Users/${user}/Documents/dotfiles";
+          mkDarwin =
+            hostModule:
+            darwin.lib.darwinSystem {
+              inherit system;
+              specialArgs = { inherit inputs user dotfilesDir; };
+              modules = [
+                { nixpkgs.pkgs = lib.mkDefault pkgs; }
+                home-manager.darwinModules.home-manager
+                {
+                  home-manager.useGlobalPkgs = true;
+                  home-manager.useUserPackages = true;
+                  home-manager.extraSpecialArgs = { inherit inputs user dotfilesDir; };
+                  home-manager.sharedModules = homeBase;
+                }
+                inputs.determinate.darwinModules.default
+                inputs.nix-homebrew.darwinModules.nix-homebrew
+                hostModule
+              ];
+            };
         in
-        darwin.lib.darwinSystem {
-          inherit system;
-
-          specialArgs = { inherit inputs dotfilesDir; };
-
-          modules = [
-            { nixpkgs.pkgs = lib.mkDefault pkgs; }
-            home-manager.darwinModules.home-manager
-            {
-              home-manager.useGlobalPkgs = true;
-              home-manager.useUserPackages = true;
-              home-manager.extraSpecialArgs = { inherit inputs dotfilesDir; };
-              home-manager.sharedModules = homeBase;
-            }
-            inputs.determinate.darwinModules.default
-            inputs.nix-homebrew.darwinModules.nix-homebrew
-            ./hosts/behemoth
-          ];
+        {
+          behemoth = mkDarwin ./hosts/behemoth;
         };
 
       # x86_64 Arch Linux workstation (standalone home-manager)
       homeConfigurations.rocinante =
         let
-          dotfilesDir = "/home/andreym/dotfiles";
+          homeDirectory = "/home/${user}";
+          dotfilesDir = "${homeDirectory}/dotfiles";
         in
         home-manager.lib.homeManagerConfiguration {
           pkgs = mkPkgs "x86_64-linux";
 
-          extraSpecialArgs = { inherit inputs dotfilesDir; };
+          extraSpecialArgs = { inherit inputs user dotfilesDir; };
 
           modules = [
             {
-              home.username = "andreym";
-              home.homeDirectory = "/home/andreym";
+              home.username = user;
+              home.homeDirectory = homeDirectory;
             }
           ]
           ++ homeBase
@@ -158,14 +166,19 @@
         default = import ./shell.nix { pkgs = mkPkgs system; };
       });
 
-      # The theme test throws while it is evaluated, so CI's
+      # Each test throws while it is evaluated, so CI's
       # `nix flake check --no-build` runs it without building anything.
-      checks = forAllSystems (system: {
-        theme =
-          let
-            pkgs = mkPkgs system;
-          in
-          pkgs.writeText "theme-test" (import ./tests/theme.nix { inherit pkgs; });
-      });
+      checks = forAllSystems (
+        system:
+        let
+          pkgs = mkPkgs system;
+          inherit (inputs) self;
+        in
+        {
+          theme = pkgs.writeText "theme-test" (import ./tests/theme.nix { inherit pkgs; });
+          imports = pkgs.writeText "imports-test" (import ./tests/imports.nix { inherit lib self user; });
+          hostnames = pkgs.writeText "hostnames-test" (import ./tests/hostnames.nix { inherit lib self; });
+        }
+      );
     };
 }

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# The LLM gateway on behemoth. config/containers/compose.yaml is applied by
+# the launchd agent in modules/darwin/containers.nix. hosts/behemoth/README.md
+# explains the setup. The just recipes gateway-* run it.
+#
+#   scripts/gateway secrets   render the secrets from 1Password (run again
+#                             after changing a key)
+#   scripts/gateway up        apply compose.yaml as it was at the last switch
+#   scripts/gateway status    show the containers and what the gateway reaches
+#   scripts/gateway logs      follow the log of the agent
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+usage() {
+  sed -n '6,10p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 64
+}
+
+secrets() {
+  mkdir -p "$HOME/.config/behemoth-containers"
+  (
+    umask 077
+    op inject --force -i config/containers/gateway.env.tpl -o "$HOME/.config/behemoth-containers/gateway.env"
+  )
+  echo "rendered. Apply with: just gateway-up"
+}
+
+up() {
+  launchctl kickstart -k "gui/$(id -u)/org.nixos.behemoth-containers"
+  echo "started. Follow with: just gateway-logs"
+}
+
+status() {
+  /Applications/OrbStack.app/Contents/MacOS/xbin/docker compose -p behemoth ps
+  curl -s -m 5 -o /dev/null -w "gateway /health: %{http_code}\n" http://127.0.0.1:8080/health
+  curl -s -m 5 -o /dev/null -w "LM Studio server: %{http_code}\n" http://127.0.0.1:1234/v1/models
+}
+
+logs() { tail -n 40 -f "$HOME/Library/Logs/behemoth-containers.log"; }
+
+case "${1:-}" in
+  secrets) secrets ;;
+  up) up ;;
+  status) status ;;
+  logs) logs ;;
+  *) usage ;;
+esac

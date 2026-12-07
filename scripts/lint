@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# The lint gate. `just lint` and the lint job in .github/workflows/ci.yaml
+# both run it, so the gate is written once.
+#
+#   scripts/lint
+#
+# It prints a header per tool and stops at the first failure.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+step() { printf '==> %s\n' "$*"; }
+
+# Directory args to `nix fmt` are deprecated, so the file list comes from git.
+step "nixfmt --check"
+git ls-files -z '*.nix' | xargs -0 nix fmt -- --check
+
+step "statix"
+nix run --inputs-from . nixpkgs#statix -- check .
+
+step "deadnix"
+nix run --inputs-from . nixpkgs#deadnix -- --fail
+
+# Several scripts call sudo. Warnings and errors fail, style notes do not.
+step "shellcheck"
+git ls-files -z scripts | xargs -0 nix run --inputs-from . nixpkgs#shellcheck -- -S warning
+
+# A workflow with an invalid expression does not run at all, so no check goes
+# red. This catches it.
+step "actionlint"
+nix run --inputs-from . nixpkgs#actionlint

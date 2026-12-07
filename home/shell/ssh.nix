@@ -3,6 +3,7 @@
 {
   lib,
   pkgs,
+  user,
   ...
 }:
 
@@ -116,7 +117,7 @@ with lib;
 
         # Rocinante - Linux workstation (Tailscale MagicDNS)
         "rocinante" = {
-          User = "andreym";
+          User = user;
           ForwardAgent = "yes";
         };
       };

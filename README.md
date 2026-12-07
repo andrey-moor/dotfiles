@@ -9,11 +9,12 @@ Nix-based dotfiles for macOS (nix-darwin) and Linux (NixOS/home-manager).
 - **config/**: Mutable configs that change frequently (neovim/AstroVim, nushell, alacritty) — symlinked into `~/.config` by home-manager
 - **Homebrew** (macOS): GUI applications via casks
 
-`flake.nix` is hand-rolled: one explicit block per host — `darwinConfigurations.behemoth`
-(nix-darwin + home-manager) and `homeConfigurations.rocinante` (standalone home-manager on
-foreign Linux). It shares a `mkPkgs` helper (allowUnfree; overlays
-`./overlays`, a `pkgs.main` overlay from nixpkgs master, and NUR) and passes
-`{ inherit inputs dotfilesDir; }` as `specialArgs` / `extraSpecialArgs`.
+`flake.nix` is hand-rolled and names every host explicitly: `darwinConfigurations.behemoth`
+(nix-darwin + home-manager, one `mkDarwin ./hosts/behemoth` line) and
+`homeConfigurations.rocinante` (standalone home-manager on foreign Linux). It binds the user
+name once, shares a `mkPkgs` helper (allowUnfree; overlays `./overlays`, a `pkgs.main`
+overlay from nixpkgs master, and NUR) and passes `{ inherit inputs user dotfilesDir; }` as
+`specialArgs` / `extraSpecialArgs`.
 
 Modules are **not** auto-discovered. `home/{core,dev,darwin,linux}.nix` are bundles —
 plain `imports` lists over the feature files in `home/{shell,dev,linux,profiles}/` — and
@@ -30,22 +31,30 @@ permission prompts. The short version:
 curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install
 nix run nixpkgs#git -- clone https://github.com/andrey-moor/dotfiles ~/Documents/dotfiles
 cd ~/Documents/dotfiles
-nix develop --command just bootstrap
+scripts/bootstrap behemoth
 ```
 
-The first switch installs Homebrew, nix-darwin and every package, `just`
-included. After that, `just switch` applies changes.
+`scripts/bootstrap` needs only Nix. It takes the host name because a new Mac
+is not called `behemoth` yet. The first switch sets the name and installs
+Homebrew, nix-darwin and every package, `just` included. After that,
+`just switch` applies changes.
 
 ## Common Commands
 
 ```bash
-just switch      # Apply configuration
+just switch      # Apply this machine's configuration
 just build       # Build without applying
 just update      # Update flake inputs (nixpkgs, etc.)
 just clean       # Delete old generations (removes the rollback)
 just fmt         # Format nix files (nixfmt)
 just lint        # Same gate as CI: nixfmt --check + statix + deadnix + shellcheck + actionlint
+just check       # nix flake check, eval tests included
 ```
+
+The host is this machine's name (`uname -n` up to the first dot) unless
+`just --set host <name> ...` names another. Each recipe calls a script under `scripts/`.
+`switch`, `build` and `bootstrap` run `darwin-rebuild`, `nixos-rebuild` or the home-manager
+activation, depending on which flake output holds the host. `just switch --plain` skips nh.
 
 ## Mutable Configs
 
@@ -60,9 +69,9 @@ nvim config/nvim/lua/plugins/user.lua
 Neovim's `lazy-lock.json` writes through the symlink, so plugin updates are committed straight from the working copy. Nushell's `history.txt` and `vendor/` stay machine-local (only the `.nu` config files are symlinked).
 
 **Path configuration:**
-- The repo path is a per-host `dotfilesDir` string set in `flake.nix`
-  (`~/Documents/dotfiles` on behemoth, `~/dotfiles` on the Linux hosts) and passed to
-  modules as a `specialArgs` function argument
+- The repo path is a `dotfilesDir` string that `flake.nix` derives from the user name per
+  platform (`~/Documents/dotfiles` on a Mac, `~/dotfiles` on Linux) and passes to modules
+  as a `specialArgs` function argument
 - `$DOTFILES` env var is exported for shell scripts
 
 ## Upgrading Packages
@@ -113,6 +122,8 @@ HOME_MANAGER_BACKUP_EXT=backup ./result/activate
 ```
 
 This uses the home-manager pinned in `flake.lock`, not the one in the registry.
+`scripts/bootstrap rocinante` runs the same two commands. After the first
+activation, `just switch` does it.
 
 **4. Set nushell as default shell (one-time):**
 ```bash
@@ -126,7 +137,7 @@ Neovim/nushell/alacritty configs are symlinked from `config/` by the home-manage
 
 ```
 .
-├── flake.nix              # Flake entrypoint (explicit per-host blocks)
+├── flake.nix              # Flake entrypoint (every host named explicitly)
 ├── hosts/
 │   ├── behemoth/          # macOS host (nix-darwin)
 │   └── rocinante/         # x86_64 Linux host (standalone home-manager)
@@ -146,6 +157,7 @@ Neovim/nushell/alacritty configs are symlinked from `config/` by the home-manage
 ├── packages/              # Local package definitions
 ├── config/                # Mutable configs (nvim, nushell, alacritty, karabiner, containers)
 ├── scripts/               # Helpers: yubikey
+├── tests/                 # Eval tests run by `nix flake check` (theme, imports, hostnames)
 ├── justfile               # Command runner
 └── README.md
 ```
@@ -188,6 +200,7 @@ Importing a module enables it — there is no `enable` flag on ordinary modules.
 | `nix.nix` | Nix development tools | dev |
 | `opencode.nix` | OpenCode AI coding agent | dev |
 | `poppler.nix` | poppler-utils (`pdftoppm`) for the word-docs skill's page previews | dev |
+| `runtimes.nix` | uv and Node.js, for `uvx` and `npx` | dev |
 | `rust.nix` | Rust toolchain via rustup + cargo tools | dev |
 | `terraform.nix` | Terraform infrastructure tools | dev |
 | `vscode.nix` | VS Code with extensions | dev |
@@ -249,8 +262,9 @@ Modules marked **options** are the parameterized ones (CLAUDE.md lists them all)
 
 3. Rebuild: `just switch`.
 
-A new `.nix` file does nothing until something imports it. Add an option only when two
-hosts need the same module with different values.
+A new `.nix` file does nothing until something imports it, and `nix flake check` fails
+until something does. Add an option only when two hosts need the same module with
+different values.
 
 ## Formatting & Lint
 
@@ -259,5 +273,8 @@ just fmt     # nixfmt over `git ls-files '*.nix'`
 just lint    # nixfmt --check + statix check + deadnix --fail + shellcheck + actionlint (the CI gate)
 ```
 
-CI runs the same five checks in a `lint` job, plus `nix flake check --all-systems` and a
-build of each host. `statix.toml` disables `repeated_keys`.
+`just lint` runs `scripts/lint`. CI runs the same script in a `lint` job, plus `nix flake check --no-build --all-systems`
+and a build of each host. The flake check runs three eval tests from `tests/`: the theme
+library, a test that every `.nix` file under `home/` and `modules/` is imported by a host,
+and a test that each host's `networking.hostName` matches its name in `flake.nix`.
+`statix.toml` disables `repeated_keys`.
