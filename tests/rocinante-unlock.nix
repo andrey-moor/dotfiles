@@ -156,7 +156,7 @@ in
           machine.succeed("echo -n foreignpass | cryptsetup luksFormat -q --iter-time=1 /dev/vdd -")
           machine.succeed("echo -n foreignpass | cryptsetup luksOpen -q /dev/vdd foreign")
           machine.succeed("mkfs.ext4 /dev/mapper/foreign")
-          machine.succeed("mount /dev/mapper/foreign /mnt && touch /mnt/foreign-root && umount /mnt")
+          machine.succeed("mkdir -p /mnt && mount /dev/mapper/foreign /mnt && touch /mnt/foreign-root && umount /mnt")
           machine.succeed("cryptsetup close foreign")
 
       with subtest("the enrolled TPM slot is bound to PCR 7 and PCR 15 in the sha256 bank"):
