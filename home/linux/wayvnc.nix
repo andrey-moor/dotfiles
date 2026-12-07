@@ -2,7 +2,7 @@
 #
 # Provides VNC server for wlroots-based compositors (Hyprland).
 # Uses password auth for macOS Screen Sharing compatibility.
-# The resolution scripts live in wayvnc-resolution.nix (rocinante only).
+# The resolution scripts live in wayvnc-resolution.nix (the Arch host only).
 
 {
   lib,
@@ -19,8 +19,8 @@ let
   # 120 avoids a bottleneck at 60 fps.
   maxFps = 120;
 
-  # Wrap wayvnc with nixGL for GPU support on non-NixOS systems
-  # config.lib.nixGL.wrap is a no-op when nixGL isn't configured
+  # Wrap wayvnc with nixGL for GPU support on the Arch host. On NixOS nixGL
+  # is not configured, and config.lib.nixGL.wrap returns the package as is.
   wayvncPkg = if cfg.gpu then config.lib.nixGL.wrap pkgs.wayvnc else pkgs.wayvnc;
 
   # Render the wayvnc config at service start so the password never
@@ -56,9 +56,9 @@ in
     };
 
     monitor = mkOption {
-      type = types.str;
-      default = "HDMI-A-1";
-      description = "Monitor name from hyprctl monitors";
+      type = types.nullOr types.str;
+      default = null;
+      description = "Output wayvnc captures, by its name in `hyprctl monitors`, passed as --output. Null lets wayvnc take the first output.";
     };
 
     gpu = mkOption {
@@ -101,11 +101,13 @@ in
         # A hand-started wayvnc-headless.service (systemd-run) holds the
         # control socket $XDG_RUNTIME_DIR/wayvncctl, so this unit would
         # crash-loop. Skip the start while it runs. A skipped ExecCondition
-        # does not trigger Restart=always.
+        # does not trigger Restart=always. Only the Arch host has that unit.
+        # On NixOS the condition always passes. Delete it with the Arch host.
         ExecCondition = "${pkgs.bash}/bin/sh -c '! ${pkgs.systemd}/bin/systemctl --user --quiet is-active wayvnc-headless.service'";
         ExecStartPre = "${renderConfig}";
         ExecStart =
           "${wayvncPkg}/bin/wayvnc"
+          + optionalString (cfg.monitor != null) " --output=${cfg.monitor}"
           + optionalString cfg.gpu " --gpu"
           + optionalString cfg.renderCursor " --render-cursor"
           + " --max-fps=${toString maxFps}";
