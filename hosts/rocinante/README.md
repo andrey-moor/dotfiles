@@ -1,10 +1,5 @@
 # Rocinante
 
-> **⚠️ FROZEN (2026-07): do not run `omarchy-update` or system updates on this install.**
-> This Omarchy system is being replaced by NixOS on the second NVMe
-> (see `docs/superpowers/specs/2026-07-23-environment-refactor-design.md`).
-> It remains the fallback of record until 30 days after cutover.
-
 Framework Desktop: Ryzen AI Max+ 395, 128 GB, two 2 TB NVMe disks, a TPM,
 Wi-Fi and a 5 GbE port, no monitor. Two configurations exist for it:
 
@@ -27,24 +22,51 @@ opens over VNC. Nobody sits at the machine.
 | `common.nix` | User, ssh, Tailscale, Docker, the desktop on a headless output, wayvnc, home-manager. The VM test boots this file |
 | `hardware.nix` | nixos-hardware's Framework Desktop profile, firmware, fwupd, initrd drivers, Wi-Fi (iwd) and Ethernet (networkd) |
 | `disko.nix` | One disk: 2 GiB ESP, LUKS2 `cryptroot`, btrfs subvolumes `@root @home @nix @log @snapshots` |
-| `secureboot.nix` | lanzaboote. Keys are made and enrolled on the machine |
-| `unlock.nix` | TPM2 unlock bound to PCR 7 and PCR 15, and the `luks-tpm2-enroll` command |
+| `secureboot.nix` | lanzaboote. Keys are made and enrolled on the machine. The `keysEnrolled` switch |
+| `unlock.nix` | TPM2 unlock bound to PCR 7 and PCR 15, the initrd check that stops a boot without a PCR 15 measurement, the `luks-tpm2-enroll` and `luks-volume-key-digest` commands, the `volumeKeyDigest` value |
 
 The second disk is not in the configuration. Nothing formats it.
 
 What a restart does, with nobody at the machine: the firmware boots
-lanzaboote's signed systemd-boot, the TPM releases the disk key, greetd logs
-the user in, Hyprland starts and locks the screen at once, then creates the
+lanzaboote's signed systemd-boot, the TPM releases the disk key, the initrd
+checks that the unlock was measured into PCR 15, greetd logs the user in,
+Hyprland starts already locked (`--locked-cmd hyprlock`), then creates the
 headless output `VNC`, and wayvnc serves it on `127.0.0.1:5900`. Tailscale
 and sshd come up in parallel.
+
+## Privilege boundary
+
+The user password guards sudo, the lock screen and the VNC desktop against
+a person who does not know it. It is not a boundary between this user and
+root. Three paths give root without it:
+
+- The `docker` group. Docker runs rootful (`modules/nixos/containers.nix`),
+  and anyone in the group can mount `/` into a container.
+- `nix.settings.trusted-users` (`modules/nixos/base.nix`). A trusted user can
+  hand the Nix daemon store paths and settings that run as root.
+- `system.autoUpgrade` (`modules/nixos/base.nix`) builds and switches to the
+  GitHub `main` branch every day, as root. Whoever can push to `main`, or
+  change what it locks, controls this machine.
+
+The network has two more points:
+
+- The firewall trusts `tailscale0`, so every listening port is open to every
+  tailnet peer the tailnet ACLs let through. The ACLs are the only filter on
+  the tailnet.
+- Ports that Docker publishes bypass the NixOS firewall: Docker inserts its
+  own rules ahead of it, and a port published as `-p 8080:80` reaches the
+  LAN. Publish on `127.0.0.1` unless the LAN should see the port.
+
+These are owner decisions, recorded here so that nothing relies on the
+password for more than it gives.
 
 ## Tests
 
 | Check | Question | Runs |
 |---|---|---|
 | `nix build .#nixosConfigurations.rocinante.config.system.build.toplevel` | Does the whole system build? | CI `build-rocinante-nixos` |
-| `checks.x86_64-linux.rocinante-desktop` | Does a boot end in a locked Hyprland session, with the headless output, wayvnc on loopback only and asking for a password, sshd, tailscaled and Docker? | CI `test-rocinante-desktop` |
-| `checks.x86_64-linux.rocinante-unlock` | Does the root volume unlock by TPM with the host's options and enroll command, and does the TPM refuse once a volume was unlocked? | `.github/workflows/unlock.yaml`, when the unlock files or `flake.lock` change |
+| `checks.x86_64-linux.rocinante-desktop` | Does a boot end in a Hyprland session that is locked (the lock flag is set and the terminal key does nothing until the password is typed), with the headless output, wayvnc with `--gpu` on loopback only, refusing a wrong VNC password and accepting the right one, sshd, tailscaled and Docker? | CI `test-rocinante-desktop` |
+| `checks.x86_64-linux.rocinante-unlock` | Does the root volume unlock by TPM with the host's options and enroll command? Is the slot bound to PCR 7 and 15? Does the TPM refuse on the PCR policy once a volume was unlocked, also after a foreign volume took the root's place? Does a boot without a measurement stop in the initrd with no shell? Does `luks-volume-key-digest` print the value `fixate-volume-key` checks? | `.github/workflows/unlock.yaml`, on every pull request |
 
 The VM tests need x86_64 Linux with KVM. Before the re-image the Arch install
 can run them: `nix build .#checks.x86_64-linux.rocinante-desktop -L`.
@@ -52,35 +74,66 @@ can run them: `nix build .#checks.x86_64-linux.rocinante-desktop -L`.
 by eye, without disko, LUKS or lanzaboote.
 
 Not covered by any test: Secure Boot key enrollment, PCR 7 under Secure Boot
-with the machine's own keys, the lanzaboote stub measuring the volume key,
-the disko layout, the real firmware TPM, the Wi-Fi card, and the GPU.
+with the machine's own keys, lanzaboote's stub, the disko layout and its
+partition labels, `fixate-volume-key` on the root at boot, the real firmware
+TPM, the Wi-Fi card, the GPU, and wayvnc's `--gpu` path with a real GPU.
 
 ## Install
 
 The install writes NixOS onto the disk that Arch does not use, from the
 running Arch system, over Tailscale ssh. Arch stays bootable on its own disk
-until NixOS is proven. One visit to the machine cannot be avoided: Secure
-Boot keys can only be enrolled after someone clears the factory keys in the
-firmware menu.
+until Phase 2 enrolls the Secure Boot keys. After that the firmware refuses
+Arch's boot loader, which these keys did not sign. Going back to Arch then
+needs a visit: the firmware menu, its administrator password, and Secure
+Boot switched off. One visit cannot be avoided anyway: Secure Boot keys can
+only be enrolled after someone clears the factory keys in the firmware menu.
 
 Steps marked **unverified** have not been tried on this machine.
+
+Two rules from here on:
+
+- Never sign a debug generation. lanzaboote signs every generation it
+  installs, and the TPM releases the key to any signed generation, because
+  PCR 7 shows who signed the boot chain, not what it contains. A generation
+  with `boot.initrd.systemd.emergencyAccess`, a debug shell or the boot menu
+  editor switched on would hand out the disk to anyone at the keyboard. Try
+  such changes in the VM tests, never with a switch on the machine.
+- Keep the time between Phase 1 step 5 and Phase 3 short. The temporary TPM
+  slot from step 5 is bound to PCR 7 while Secure Boot is off, so it
+  releases the disk key to any boot medium that is started on this machine.
 
 ### Phase 0: from the Mac, before the install
 
 The branch with this configuration must be on `main`, and CI green on
-`build-rocinante-nixos` and `test-rocinante-desktop`. The install reads
-`github:andrey-moor/dotfiles`.
+`build-rocinante-nixos`, `test-rocinante-desktop` and
+`test-rocinante-unlock`. The install reads `github:andrey-moor/dotfiles`.
 
 **Host key.** The new system decrypts its sops secrets with its ssh host
-key, so the key is made first and kept in 1Password.
+key, so the key is made first. 1Password generates it, so the private half
+never touches a disk on the Mac (the `op` flags are unverified).
 
 ```bash
-mkdir -m 700 /tmp/rocinante-host
-ssh-keygen -t ed25519 -N '' -C root@rocinante -f /tmp/rocinante-host/ssh_host_ed25519_key
-# Store both halves in 1Password, for example as the SSH key item "rocinante-host-key".
-nix run nixpkgs#ssh-to-age -- < /tmp/rocinante-host/ssh_host_ed25519_key.pub   # prints age1...
-rm -r /tmp/rocinante-host
+op item create --vault Private --category "SSH Key" --title rocinante-host-key \
+  --ssh-generate-key ed25519
+op read "op://Private/rocinante-host-key/public key" | nix run nixpkgs#ssh-to-age   # prints age1...
 ```
+
+**The Mac's known_hosts.** Arch answers ssh with Tailscale SSH's host key,
+NixOS with sshd and the key above, so ssh would refuse NixOS as a changed
+host. Record the new key under a second name, and reach NixOS as
+`ssh rocinante-nixos` until Phase 4. `~/.ssh/extra_config` is the part of
+the ssh config that home-manager includes but does not manage.
+
+```bash
+printf 'rocinante-nixos %s\n' "$(op read 'op://Private/rocinante-host-key/public key')" \
+  >> ~/.ssh/known_hosts
+printf 'Host rocinante-nixos\n  HostName rocinante\n  HostKeyAlias rocinante-nixos\n  User andreym\n' \
+  >> ~/.ssh/extra_config
+```
+
+In Phase 4, once Arch is gone, run `ssh-keygen -R rocinante`, rename
+`rocinante-nixos` to `rocinante` in `~/.ssh/known_hosts`, and remove the
+block from `~/.ssh/extra_config`.
 
 **Recipients.** In `.sops.yaml` add the printed key as a new anchor, for
 example `&rocinante-nixos`. Add it to the `secrets/wayvnc\.yaml$` rule, and add
@@ -110,6 +163,14 @@ Keep the password in 1Password. Then in `hosts/rocinante/default.nix` set
 builds without the file, but the user has no password. Commit `.sops.yaml`,
 both secret files and `default.nix` together, and merge to `main`.
 
+**Gate: no install without the password.** This must print a path, not
+`null`. With `null` the machine would come up with a lock screen nobody can
+unlock and no sudo. Stop and fix it first.
+
+```bash
+nix eval --json 'github:andrey-moor/dotfiles#nixosConfigurations.rocinante.config.users.users.andreym.hashedPasswordFile'
+```
+
 **Recovery passphrase.** Make a long passphrase and store it in 1Password,
 for example as "rocinante-luks-recovery". It unlocks the disk when the TPM
 does not.
@@ -138,8 +199,9 @@ lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINTS "$SPARE"
 nix shell nixpkgs#nixos-install-tools -c nixos-generate-config --show-hardware-config --no-filesystems
 ```
 
-From the Mac, write the recovery passphrase and the host key to rocinante. This
-way the secrets never touch a disk on the Mac:
+From the Mac, write the recovery passphrase and the host key to rocinante. They
+go from 1Password straight into the ssh pipe and never touch a disk on the
+Mac:
 
 ```bash
 op read "op://Private/rocinante-luks-recovery/password" | tr -d '\n' \
@@ -151,6 +213,8 @@ op read "op://Private/rocinante-host-key/private key?ssh-format=openssh" \
 Back on rocinante:
 
 ```bash
+SPARE=/dev/disk/by-id/nvme-...             # the same disk as in step 1
+
 # 3. Tailnet identity and Wi-Fi profiles from Arch. The NixOS system then
 #    joins the tailnet as the same node, with the same name (unverified).
 #    Arch and NixOS never run at the same time, so one identity is enough.
@@ -172,12 +236,18 @@ sudo /nix/var/nix/profiles/default/bin/nix \
 
 # 5. Optional, for the trial boot below only: a temporary TPM slot bound to
 #    PCR 7, so the first boot does not wait for the passphrase. Secure Boot is
-#    off, so this slot protects nothing. Phase 3 replaces it. Whether PCR 7
-#    reads the same under NixOS as under Arch is unverified.
+#    off, so this slot releases the key to any boot medium. Phase 3 replaces
+#    it, so keep the gap short. Whether PCR 7 reads the same under NixOS as
+#    under Arch is unverified.
 sudo systemd-cryptenroll --unlock-key-file=/tmp/luks-recovery.key \
   --tpm2-device=auto --tpm2-pcrs=7 /dev/disk/by-partlabel/disk-main-luks
 
-# 6. Remove the secrets.
+# 6. disko-install leaves the volume open. Unmount whatever lsblk still
+#    shows mounted on the spare disk, then close it.
+lsblk -o NAME,MOUNTPOINTS "$SPARE"
+sudo cryptsetup close cryptroot
+
+# 7. Remove the secrets.
 sudo shred -u /tmp/luks-recovery.key /tmp/ssh_host_ed25519_key
 sudo rm -r /tmp/extra
 ```
@@ -198,9 +268,12 @@ This path is unverified here.
 
 **Trial boot, optional.** A one-shot boot entry tries NixOS from the Mac.
 A power cycle returns to Arch. If NixOS does not reach the tailnet, the
-machine stays down until someone presses the power button. On the first boot
-lanzaboote makes its keys and reboots once, which uses up the one-shot entry,
-so the trial ends back in Arch.
+machine stays down until someone presses the power button.
+
+The first NixOS boot is not the trial. lanzaboote makes its keys, prepares
+their enrollment (`prepare-sb-auto-enroll`) and reboots within seconds. The
+one-shot entry is used up by then, so the machine comes back in Arch. Set
+`--bootnext` a second time from Arch. The second NixOS boot is the trial.
 
 ```bash
 sudo efibootmgr                                  # write down BootOrder
@@ -209,6 +282,11 @@ sudo efibootmgr --create --disk "$(readlink -f "$SPARE")" --part 1 \
 sudo efibootmgr --bootorder <the BootOrder written down above>
 sudo efibootmgr --bootnext <the number of the new entry>
 sudo systemctl reboot
+# The machine returns in Arch after the key setup. Over ssh again:
+sudo efibootmgr --bootnext <the same number>
+sudo systemctl reboot
+# This boot is the trial. From the Mac:
+ssh rocinante-nixos systemctl is-system-running
 ```
 
 ### Phase 2: the visit, about 15 minutes
@@ -218,23 +296,35 @@ sudo systemctl reboot
 3. Clear the Secure Boot keys so the firmware enters Setup Mode. Keep the
    Secure Boot setting itself enabled, so enforcement starts once the keys are
    enrolled. The menu wording on this firmware is unverified.
-4. Pick the spare disk in the firmware boot menu. Do not change the boot order yet.
-5. If a passphrase prompt appears, type the recovery passphrase.
-6. The first boot makes the Secure Boot keys, prepares their enrollment and
-   reboots by itself. On the next boot systemd-boot enrolls the keys
-   (`secure-boot-enroll = force` in loader.conf, from lanzaboote).
-7. Pick the spare disk again if the firmware returns to Arch.
-8. If `tailscale status` at the console shows the machine logged out, run
+4. Check the firmware's DMA protection for the USB4 ports (IOMMU, "Kernel
+   DMA protection" or similar wording, unverified). It must be on, or a
+   device plugged into a USB4 port can read memory, the disk key included.
+5. Pick the spare disk in the firmware boot menu. Do not change the boot order yet.
+6. Expect the passphrase prompt on every boot from here until Phase 3, not
+   once. Clearing the factory keys changed PCR 7, and enrolling the new ones
+   changes it again, so no TPM slot matches. Type the recovery passphrase
+   each time.
+7. If the keys were not made on a trial boot, the first boot makes them,
+   prepares their enrollment and reboots by itself. On the next boot
+   systemd-boot enrolls the keys (`secure-boot-enroll = force` in
+   loader.conf, from lanzaboote).
+8. Pick the spare disk again if the firmware returns to Arch.
+9. If `tailscale status` at the console shows the machine logged out, run
    `sudo tailscale up` and finish the login it prints. The user password is
    the one from Phase 0.
-9. From the Mac: `ssh rocinante bootctl status` must report Secure Boot enabled
-   (user mode).
-10. Put the spare disk first in the firmware boot order. Detach the monitor.
+10. From the Mac: `ssh rocinante-nixos bootctl status`
+    must report Secure Boot enabled (user mode), and
+    `ssh rocinante-nixos cat /sys/bus/thunderbolt/devices/domain0/iommu_dma_protection`
+    must print 1.
+11. Put the spare disk first in the firmware boot order. Detach the monitor.
 
 ### Phase 3: the final unlock policy, over ssh
 
 ```bash
-ssh rocinante
+ssh rocinante-nixos
+# The home-manager links point into this clone (config/, agents/). Without it
+# they dangle.
+git clone https://github.com/andrey-moor/dotfiles ~/dotfiles
 sudo luks-tpm2-enroll        # asks for the recovery passphrase
 sudo systemctl reboot
 ```
@@ -243,28 +333,52 @@ sudo systemctl reboot
 bound to PCR 7 and to PCR 15 at all zeros. `unlock.nix` explains the policy.
 The passphrase slot stays.
 
-### Checks after the install
-
-From the Mac, after the reboot:
+After that reboot, with no passphrase typed, pin the volume key and stop
+unsigned images:
 
 ```bash
-ssh rocinante 'bootctl status | grep -i "secure boot"'                  # enabled (user)
-ssh rocinante 'sudo cryptsetup luksDump /dev/disk/by-partlabel/disk-main-luks | grep -A6 systemd-tpm2'
-ssh rocinante 'systemd-analyze pcrs 15'                                 # not all zeros
-ssh rocinante 'sudo grep volume-key /run/log/systemd/tpm2-measure.log'
-ssh rocinante 'systemctl is-active tailscaled sshd greetd docker'
-ssh rocinante 'systemctl --user is-active hyprland-session.target wayvnc'
-ssh rocinante 'pgrep -x hyprlock'                                       # locked
-ssh rocinante "ss -Htln 'sport = :5900'"                                # 127.0.0.1 only
-ssh rocinante 'fwupdmgr get-updates'                                    # BIOS newer than 03.04?
+ssh -t rocinante-nixos sudo luks-volume-key-digest
+sudo sbctl status            # on the machine: keys installed and enrolled
 ```
 
-`systemd-analyze pcrs 15` showing a non-zero value is the proof that
-lanzaboote's stub makes systemd measure the volume key. That is unverified
-until this check passes. If it shows zeros, the PCR 15 defence is not working:
-read `unlock.nix` again before trusting the machine away from home.
+1. In `hosts/rocinante/unlock.nix` set `volumeKeyDigest` to the printed hex
+   string. systemd then refuses any root volume whose key gives another
+   digest (`fixate-volume-key=`). The digest is an HMAC of the volume key and
+   does not reveal it.
+2. In `hosts/rocinante/secureboot.nix` set `keysEnrolled = true`. From then on
+   a generation that cannot be signed fails the switch instead of reaching
+   the ESP unsigned.
+3. Commit both, merge to `main`, then on the machine
+   `sudo nixos-rebuild switch --flake github:andrey-moor/dotfiles#rocinante --refresh`
+   and reboot once more. It must come back without a passphrase.
 
-Last: one cold restart from the Mac (`ssh rocinante sudo systemctl reboot`)
+A re-encryption of the volume (`cryptsetup reencrypt`) changes the volume
+key. Clear `volumeKeyDigest` and switch before it, or the next boot stops.
+
+### Checks after the install
+
+From the Mac, after the reboot. After Phase 4 the name is plain `rocinante`.
+Commands with sudo need `ssh -t`, so sudo can ask for the password.
+
+```bash
+ssh rocinante-nixos 'bootctl status | grep -i "secure boot"'                         # enabled (user)
+ssh -t rocinante-nixos 'sudo cryptsetup luksDump /dev/disk/by-partlabel/disk-main-luks | grep -A6 systemd-tpm2'   # pcrs: 7+15
+ssh rocinante-nixos 'systemd-analyze pcrs 15'                                        # not all zeros
+ssh rocinante-nixos 'journalctl -b -o cat | grep cryptroot-measured'                # PCR 15 holds a measurement
+ssh -t rocinante-nixos 'sudo grep volume-key /run/log/systemd/tpm2-measure.log'
+ssh rocinante-nixos 'systemctl is-active tailscaled sshd greetd docker'
+ssh rocinante-nixos 'systemctl --user is-active hyprland-session.target wayvnc'
+ssh rocinante-nixos 'hyprctl -i 0 monitors -j | grep -c LOCK'                       # 1 or more: locked
+ssh rocinante-nixos "ss -Htln 'sport = :5900'"                                       # 127.0.0.1 only
+ssh rocinante-nixos 'cat /sys/bus/thunderbolt/devices/domain0/iommu_dma_protection'  # 1
+ssh rocinante-nixos 'fwupdmgr get-updates'                                           # BIOS newer than 03.04?
+```
+
+The initrd stops the boot when PCR 15 is still all zeros after the unlock
+(`cryptroot-measured` in `unlock.nix`). So a machine that booted has a
+measured volume key. The journal line above shows the check ran.
+
+Last: one cold restart from the Mac (`ssh -t rocinante-nixos sudo systemctl reboot`)
 with nobody at the machine. It must come back on the tailnet and serve VNC.
 
 ### Phase 4: retire Arch
@@ -278,7 +392,9 @@ with nobody at the machine. It must come back on the tailnet and serve VNC.
    their packages and `scripts/intune-prerequisites.sh`. Remove the
    `ExecCondition` in `home/linux/wayvnc.nix`, and the old `&rocinante` age key
    from `.sops.yaml` (`sops updatekeys secrets/wayvnc.yaml`).
-3. The Arch disk can then be wiped. What it is used for afterwards is a
+3. On the Mac, give NixOS the plain name: the steps at the end of Phase 0's
+   "The Mac's known_hosts".
+4. The Arch disk can then be wiped. What it is used for afterwards is a
    separate decision. The configuration does not reference it.
 
 ### Pre-wipe inventory
@@ -363,8 +479,10 @@ size (unverified with TigerVNC).
 ## Firmware and dbx updates
 
 A BIOS update through fwupd can change PCR 7. A `dbx` (Secure Boot revocation
-list) update always does. After one, the TPM refuses the key and the machine
-waits at the passphrase prompt. So before any firmware or dbx update:
+list) update always does, and so do updates to the Secure Boot `db` and `KEK`
+lists, which fwupd also ships. After one, the TPM refuses the key and the
+machine waits at the passphrase prompt. So before any firmware, dbx, db or
+KEK update:
 
 ```bash
 # 1. A temporary TPM slot bound to no PCR. Asks for the recovery passphrase.
@@ -382,6 +500,15 @@ machine. Do not leave it that way.
 
 If the TPM policy breaks while nobody is at home, the machine waits at the
 passphrase prompt until someone types the recovery passphrase.
+
+## If the TPM fails
+
+The initrd check `cryptroot-measured` reads PCR 15 after every unlock and
+stops the boot when it cannot. So with the TPM gone (broken, or switched off
+in the firmware) the machine does not boot even with the recovery
+passphrase. That is the price of failing closed. Recovery needs a visit:
+switch Secure Boot off in the firmware menu, boot a NixOS installer, unlock
+the volume with the passphrase, and repair from there.
 
 # Arch
 
