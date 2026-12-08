@@ -9,12 +9,10 @@
 # Arch host goes.
 
 {
-  lib,
   pkgs,
   ...
 }:
 
-with lib;
 let
   # The physical monitor on the Arch install.
   monitor = "HDMI-A-1";
@@ -73,10 +71,8 @@ let
   '';
 in
 {
-  config = mkIf pkgs.stdenv.hostPlatform.isLinux {
-    home.packages = [
-      cycleResolution
-      setResolution
-    ];
-  };
+  home.packages = [
+    cycleResolution
+    setResolution
+  ];
 }

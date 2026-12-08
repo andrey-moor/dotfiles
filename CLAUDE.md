@@ -99,11 +99,11 @@ These 7 modules keep options, under their existing `modules.*` names. Hosts set 
 | Option path | What it configures |
 |-------------|--------------------|
 | `modules.linux.intune` | `debug` |
-| `modules.linux.wayvnc` | `passwordFile`, `address` (no default, every host states it), `monitor` (the output passed as `--output`, null for wayvnc's choice), `gpu`, `renderCursor` |
+| `modules.linux.wayvnc` | `passwordFile`, `address` (no default, every host states it), `monitor` (the output passed as `--output`, null for wayvnc's choice) |
 | `modules.nixos.desktop` | `monitor` (no default), `terminal`, `extraExecOnce` (the compositor, greeter and session) |
 | `modules.nixos.desktop.theme` | `name`, `cursorSize` (the host's palette, handed to every home-manager user) |
 | `modules.desktop.theme` | `name`, `cursorSize`, read-only `data` (the home-manager side the role modules read), plus `modules.desktop.terminalDesktopEntry` |
-| `modules.shell.git` | `userName`, `userEmail`, `signingKey`, `signingFormat`, `signer` |
+| `modules.shell.git` | `userName`, `userEmail` (no default, set once in `home/profiles/andreym.nix`, read by `git.nix` and `home/dev/jj.nix`) |
 | `modules.dev.claude` | `obsidianVault` (adds the obsidian MCP server when set) |
 
 A value no host sets is a `let` binding in its module, not an option.

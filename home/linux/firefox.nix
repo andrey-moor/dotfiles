@@ -1,14 +1,12 @@
 # home/linux/firefox.nix -- Firefox browser with privacy extensions
 
 {
-  lib,
   pkgs,
   ...
 }:
 
-with lib;
 {
-  config = mkIf pkgs.stdenv.hostPlatform.isLinux {
+  config = {
     programs.firefox = {
       enable = true;
 
