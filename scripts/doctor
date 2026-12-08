@@ -202,7 +202,14 @@ elif [ ! -x "$brew" ]; then
   say fail homebrew "$brew is missing. The first switch installs it"
 else
   cfg '.casks[]' | sed 's|.*/||' | sort > "$tmp/casks.want"
-  "$brew" list --cask -1 2>/dev/null | sort > "$tmp/casks.have"
+  # A cask that upstream renamed stays installed under its old name, and
+  # Homebrew treats the two as one. Map old names to new ones first.
+  renames=$("$brew" --repository homebrew/cask 2>/dev/null)/cask_renames.json
+  [ -r "$renames" ] || renames=/dev/null
+  "$brew" list --cask -1 2>/dev/null | while read -r name; do
+    new=$("$jq" -r --arg n "$name" '.[$n] // $n' "$renames" 2>/dev/null)
+    printf '%s\n' "${new:-$name}"
+  done | sort -u > "$tmp/casks.have"
   missing=$(comm -23 "$tmp/casks.want" "$tmp/casks.have" | tr '\n' ' ')
   extra=$(comm -13 "$tmp/casks.want" "$tmp/casks.have" | tr '\n' ' ')
   if [ -z "$missing$extra" ]; then
