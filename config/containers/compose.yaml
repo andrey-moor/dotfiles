@@ -1,9 +1,10 @@
-# Containers on behemoth, run by OrbStack. One launchd agent applies this file
-# (modules/darwin/containers.nix). hosts/behemoth/README.md explains the setup.
+# Containers on a Mac that imports the containers role, run by OrbStack. One
+# launchd agent applies this file (modules/darwin/containers.nix).
+# hosts/behemoth/README.md explains the setup.
 #
 # Every image is pinned by tag and digest. Renovate proposes updates in one
 # weekly pull request, and the compose-smoke CI job boots them first.
-name: behemoth
+name: containers
 
 services:
   # LLM gateway. One endpoint and one key in front of the local model server
@@ -22,4 +23,10 @@ services:
       - bifrost-data:/app/data
 
 volumes:
+  # The gateway's database. Its name is the one Compose gave it when this
+  # project was called behemoth. Stating it keeps the data after the rename.
+  # Docker warns at each start that the volume belongs to project behemoth.
+  # The warning is harmless. Do not set `external: true`, or a new Mac would
+  # have to create the volume by hand.
   bifrost-data:
+    name: behemoth_bifrost-data

@@ -261,7 +261,7 @@ Importing a module enables it — there is no `enable` flag on ordinary modules.
 | `rust.nix` | Rust toolchain via rustup + cargo tools | dev |
 | `terraform.nix` | Terraform infrastructure tools | dev |
 | `vscode.nix` | VS Code with extensions | dev |
-| `codex-gateway.nix` | Codex profiles for the LLM gateway (`codex --profile local`, ...) | workstation |
+| `codex-gateway.nix` | Codex profiles for the LLM gateway (`codex --profile local`, ...) | the containers role |
 | `copilot.nix` | GitHub Copilot CLI | workstation, rocinante |
 | `herdr.nix` | herdr, a terminal workspace manager for AI coding agents | workstation |
 | `hunk.nix` | Review-first terminal diff viewer | workstation, rocinante |
@@ -294,7 +294,7 @@ because the bundle carries the Intune stack.
 | `default.nix` | macOS base (user and login shell, defaults, Determinate Nix, state version, HM backup ext) | every Mac host |
 | `workstation.nix` | What every workstation Mac shares: casks, formulae, the home-manager bundles, copyApps | behemoth, the `newmac` fixture |
 | `server.nix` | A headless Mac: no sleep, restart after power failure, sshd, `home/base.nix` only | the `server` fixture |
-| `containers.nix` | One Compose project (`config/containers`) and LM Studio's server, via launchd | behemoth |
+| `containers.nix` | One Compose project (`config/containers`), LM Studio's server via launchd, and the Codex gateway profiles | behemoth |
 | `homebrew.nix` | Homebrew integration via nix-homebrew, and the check against the pinned taps | workstation |
 | `yubikey-share.nix` | VirtualHere server as an on-demand root daemon, for `just yubikey` | behemoth |
 

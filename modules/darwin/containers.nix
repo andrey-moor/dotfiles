@@ -11,23 +11,37 @@
 # What cannot be in a container: the model server. No container on macOS can
 # use the Apple GPU, so LM Studio runs on the host and the gateway reaches it at
 # host.docker.internal. Its server is started here too.
+#
+# The role's names are not tied to a host, so another Mac can import this
+# file. config/containers/names.json holds them: the agent's label, the
+# secrets file, the log and the Docker CLI. This file, home/dev/codex-gateway.nix,
+# scripts/gateway and scripts/doctor read them from there. Its "old" entry is
+# the names this role had on behemoth before 2026-12. Only scripts/doctor reads
+# it, to list what the move left behind. Delete it once behemoth has moved.
+# The Compose project name is in compose.yaml.
 
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   user = config.system.primaryUser;
   inherit (config.users.users.${user}) home;
 
   composeDir = ../../config/containers;
-  envFile = "${home}/.config/behemoth-containers/gateway.env";
-  logFile = "${home}/Library/Logs/behemoth-containers.log";
+  names = lib.importJSON ../../config/containers/names.json;
+  envFile = "${home}/${names.envFile}";
+  logFile = "${home}/${names.logFile}";
 
   # Both CLIs are called inside their app bundles. The links in
   # /usr/local/bin exist only after a button in each app was clicked.
-  docker = "/Applications/OrbStack.app/Contents/MacOS/xbin/docker";
+  inherit (names) docker;
   tailscale = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
 
-  up = pkgs.writeShellScript "behemoth-containers-up" ''
+  up = pkgs.writeShellScript "containers-up" ''
     set -u
     say() { echo "$(date '+%F %T') $*"; }
 
@@ -75,9 +89,15 @@ in
     fi
   '';
 
-  launchd.user.agents.behemoth-containers = {
+  # A switch loads this agent before it removes an agent the new
+  # configuration no longer has (nix-darwin, modules/system/launchd.nix).
+  # RunAtLoad then applies the Compose file at once if the secrets file
+  # exists. hosts/behemoth/README.md, "Moving to the role's names", gives the
+  # order for a Mac that ran this role under other names.
+  launchd.user.agents.containers = {
     command = up;
     serviceConfig = {
+      Label = names.label;
       RunAtLoad = true;
       KeepAlive = false;
       StandardOutPath = logFile;
@@ -98,4 +118,8 @@ in
       StandardErrorPath = "${home}/Library/Logs/lmstudio-server.log";
     };
   };
+
+  # Codex profiles for this gateway. They come with the role, so a Mac
+  # without the gateway gets no profiles that point at it.
+  home-manager.users.${user}.imports = [ ../../home/dev/codex-gateway.nix ];
 }
