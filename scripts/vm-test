@@ -8,7 +8,7 @@
 #   scripts/vm-test status         guests, memory, disk, images, leftovers
 #   scripts/vm-test clean          stop and delete the VMs this script made
 #
-# It runs on behemoth under macOS's own bash 3.2. tart, sshpass and packer
+# It runs on behemoth under macOS's own bash 3.2. tart and packer
 # come from the flake's nixpkgs. The guest is the fixture tests/hosts/vm-test.nix
 # with the image's account, admin. Results go to $VM_TEST_RESULTS, by default
 # ~/Library/Logs/dotfiles-vm-test/<run>, never into the repo.
@@ -117,20 +117,23 @@ refuse() {
   fi
 }
 
-# tools: find tart, sshpass and packer, building them from the flake's nixpkgs
+# tools: find tart and packer, building them from the flake's nixpkgs
 # when needed. tart and packer are unfree.
 tools() {
   local out
   if [ -z "${VM_TEST_TART:-}" ]; then
-    out=$(NIXPKGS_ALLOW_UNFREE=1 nix build --impure --no-link --print-out-paths \
-      --inputs-from "$root" nixpkgs#tart nixpkgs#sshpass nixpkgs#packer) ||
-      die "could not build tart, sshpass and packer"
+    # The out links keep the tools from a garbage collection. A collection
+    # removed tart during a run on 2026-12-08, and the Nix daemon may not
+    # delete an app bundle, so it left a broken path that only root can clear.
+    mkdir -p "$HOME/Library/Caches/dotfiles-vm-test"
+    out=$(NIXPKGS_ALLOW_UNFREE=1 nix build --impure --print-out-paths \
+      --out-link "$HOME/Library/Caches/dotfiles-vm-test/tool" \
+      --inputs-from "$root" nixpkgs#tart nixpkgs#packer) ||
+      die "could not build tart and packer"
     TART=$(printf '%s\n' "$out" | grep -- '-tart-')/bin/tart
-    SSHPASS_BIN=$(printf '%s\n' "$out" | grep -- '-sshpass-')/bin/sshpass
     PACKER=$(printf '%s\n' "$out" | grep -- '-packer-')/bin/packer
   else
     TART=$VM_TEST_TART
-    SSHPASS_BIN=${VM_TEST_SSHPASS:-sshpass}
     PACKER=${VM_TEST_PACKER:-packer}
   fi
 }
@@ -230,16 +233,24 @@ ssh_opts() {
 }
 
 # ssh_guest <command...>: run a command in the guest as the image's account.
-# sshpass reads the password from its environment, not the command line.
+# ssh asks its own helper for the password (SSH_ASKPASS), and the helper reads
+# it from the environment, so it is never on a command line. sshpass did this
+# job at first. In a probe on 2026-12-08 it failed 7 of 40 logins with
+# "Permission denied", and the helper failed 0 of 60 in the same guest.
 ssh_guest() {
   local opts=() o
   # Phases run in subshells, so the address travels in a file.
   [ -n "$ip" ] || ip=$(cat "$out/ip" 2> /dev/null || true)
   while IFS= read -r o; do opts+=("$o"); done < <(ssh_opts)
   if dry; then
-    printf 'sshpass -e ssh %s %s@%s %s\n' "${opts[*]}" "$GUEST_USER" "$ip" "$*"
+    printf 'SSH_ASKPASS=<helper> ssh %s %s@%s %s\n' "${opts[*]}" "$GUEST_USER" "$ip" "$*"
   else
-    SSHPASS=$GUEST_PASSWORD "$SSHPASS_BIN" -e /usr/bin/ssh "${opts[@]}" "$GUEST_USER@$ip" "$@"
+    if [ ! -x "$out/askpass" ]; then
+      printf '#!/bin/sh\nprintf "%%s\\n" "$GUEST_PW"\n' > "$out/askpass"
+      chmod 700 "$out/askpass"
+    fi
+    GUEST_PW=$GUEST_PASSWORD SSH_ASKPASS=$out/askpass SSH_ASKPASS_REQUIRE=force \
+      /usr/bin/ssh "${opts[@]}" "$GUEST_USER@$ip" "$@"
   fi
 }
 
