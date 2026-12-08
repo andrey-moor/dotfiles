@@ -11,6 +11,7 @@
 
 {
   config,
+  pkgs,
   ...
 }:
 
@@ -191,6 +192,11 @@ in
   # The application firewall stays off. Little Snitch (cask below) filters
   # the traffic.
   networking.applicationFirewall.enable = false;
+
+  # The font home/shell/ghostty.nix, home/dev/vscode.nix and
+  # config/alacritty ask for, family "JetBrainsMono Nerd Font". nix-darwin
+  # puts it in /Library/Fonts/Nix Fonts.
+  fonts.packages = [ pkgs.nerd-fonts.jetbrains-mono ];
 
   # Security settings (Touch ID for sudo, including inside tmux)
   security.pam.services.sudo_local.touchIdAuth = true;
