@@ -65,6 +65,16 @@ in
 {
   homebrew.casks = [ "orbstack" ];
 
+  # OrbStack runs amd64 images through Rosetta (`orbctl config show` prints
+  # `rosetta: true`). nix-darwin has no option for Rosetta, so the switch
+  # installs it when an x86_64 binary cannot run.
+  system.activationScripts.extraActivation.text = ''
+    if ! /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
+      echo "installing Rosetta..." >&2
+      /usr/sbin/softwareupdate --install-rosetta --agree-to-license
+    fi
+  '';
+
   launchd.user.agents.behemoth-containers = {
     command = up;
     serviceConfig = {

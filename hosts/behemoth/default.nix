@@ -8,6 +8,8 @@
 # docs/new-mac.md is the runbook. README.md in this directory lists what
 # differs on this machine.
 
+{ user, ... }:
+
 {
   imports = [
     ../../modules/darwin/default.nix
@@ -30,6 +32,23 @@
     state = "enabled";
     memoryBytes = 48 * 1024 * 1024 * 1024;
   };
+
+  # Remote Login, keys only. PasswordAuthentication off alone leaves
+  # keyboard-interactive on, which hands the login to PAM and its password
+  # prompt, so both are off. The key is the personal 1Password key, the same
+  # public half as in home/shell/onepassword.nix and modules/nixos/base.nix.
+  # nix-darwin writes it to /etc/ssh/nix_authorized_keys.d, which sshd reads
+  # next to ~/.ssh/authorized_keys.
+  services.openssh = {
+    enable = true;
+    extraConfig = ''
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+    '';
+  };
+  users.users.${user}.openssh.authorizedKeys.keys = [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICdtwwW6A7j8vesJzYxp06VugC0Go+q1rBCbTXbCzSfs"
+  ];
 
   networking.hostName = "behemoth";
   networking.computerName = "Behemoth";

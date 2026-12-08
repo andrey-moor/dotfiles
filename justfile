@@ -25,6 +25,11 @@ build:
 bootstrap:
     scripts/bootstrap {{quote(host)}}
 
+# Check this Mac against the config and list what is left to do
+[group('nix')]
+doctor:
+    scripts/doctor {{quote(host)}}
+
 # Update all flake inputs
 [group('nix')]
 update:

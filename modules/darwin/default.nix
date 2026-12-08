@@ -55,44 +55,7 @@ in
       shell = pkgs.nushell;
     };
 
-    # macOS system preferences
-    system.defaults = {
-      # Dock settings
-      dock = {
-        show-recents = false;
-        mru-spaces = false;
-        tilesize = 43;
-      };
-
-      # Finder settings
-      finder = {
-        AppleShowAllExtensions = true;
-        FXEnableExtensionChangeWarning = false;
-        FXPreferredViewStyle = "Nlsv"; # list view
-        QuitMenuItem = true;
-        ShowPathbar = true;
-        ShowStatusBar = true;
-      };
-
-      # Global settings
-      NSGlobalDomain = {
-        AppleInterfaceStyle = "Dark";
-        AppleShowAllExtensions = true;
-        InitialKeyRepeat = 15;
-        KeyRepeat = 2;
-        NSAutomaticCapitalizationEnabled = false;
-        NSAutomaticSpellingCorrectionEnabled = false;
-      };
-
-      # Trackpad
-      trackpad = {
-        Clicking = true;
-        TrackpadRightClick = true;
-      };
-    };
-
-    # Security settings (Touch ID for sudo, including inside tmux)
-    security.pam.services.sudo_local.touchIdAuth = true;
-    security.pam.services.sudo_local.reattach = true;
+    # Desktop settings (Dock, Finder, keyboard, trackpad, Touch ID for sudo)
+    # are in workstation.nix. A headless server has none of them.
   };
 }

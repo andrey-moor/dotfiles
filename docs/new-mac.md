@@ -6,10 +6,13 @@ It covers what `just switch` sets up and, more importantly, what it cannot.
 `hosts/behemoth/README.md`.
 
 A server Mac (`modules/darwin/server.nix`) has no casks and no GUI apps. For
-it, the steps below stop at step 5, plus FlakeHub if the host declares the
-Linux builder.
+it, the steps below stop at step 4, plus FlakeHub (step 8) if the host
+declares the Linux builder.
 
-Last checked against the real machine: 2026-11-15.
+Last checked against the real machine: 2026-12-07. Nobody has run this walk
+on a blank Mac yet. Every step is checked against behemoth and the locked
+sources only, so treat each one as unverified until a clean install has
+followed it.
 
 ## What is managed where
 
@@ -17,69 +20,83 @@ Last checked against the real machine: 2026-11-15.
 |---|---|---|
 | Nix itself | Determinate Nix module | `modules/darwin/default.nix` |
 | Linux builder | Determinate Nix module | the host file, `hosts/<host>/default.nix` |
-| System settings, user, login shell, sudo Touch ID | nix-darwin | `modules/darwin/default.nix` |
+| User, login shell | nix-darwin | `modules/darwin/default.nix` (every Mac) |
+| Desktop settings: Dock, Finder, keyboard, trackpad, input sources, shortcuts, menu bar clock, firewall, updates, Touch ID for sudo | nix-darwin | `modules/darwin/workstation.nix` |
+| Fonts | nix-darwin, in `/Library/Fonts/Nix Fonts` | `modules/darwin/workstation.nix` |
+| Remote Login and its key | nix-darwin | the host file (behemoth only today) |
+| Power and Remote Login on a server | nix-darwin | `modules/darwin/server.nix` |
 | GUI apps and a few CLI tools | Homebrew, pinned by flake inputs | `modules/darwin/workstation.nix`, `modules/darwin/homebrew.nix` |
 | CLI tools, shell, editors, agents | home-manager | `home/` bundles, imported by `modules/darwin/workstation.nix` |
-| Background services | launchd agents and daemons | `modules/darwin/`, imported by the host file |
+| Background services, Rosetta | launchd agents and daemons, an activation step | `modules/darwin/`, imported by the host file |
 | Editable configs (nvim, nushell, alacritty) | out-of-store symlinks | `config/` |
 | Karabiner key remapping | home-manager, through the store | `config/karabiner` |
 | Everything in the sections below | you, by hand | this file |
+
+`scripts/doctor` (`just doctor`) checks a Mac against all of it and prints
+what is left. Each line says `ok`, `todo` (a step only you can do, with where
+to do it), `fail` (something the config should have produced) or `skip`.
 
 ## New Mac, start to finish
 
 The host must already be in `flake.nix`, with its host file. "Adding a host"
 in `README.md` describes both.
 
-1. **Create the macOS account as `andreym`.** It must be the first account, so
-   it gets uid 501. `modules/darwin/default.nix` expects both.
-2. **Install the Xcode Command Line Tools and Determinate Nix.** Homebrew
-   needs the first.
+1. **Setup Assistant.** Create the account as `andreym`. It must be the first
+   account, so it gets uid 501. `modules/darwin/default.nix` expects both.
+   Sign in with the Apple ID, turn on FileVault and add a Touch ID finger
+   here too. Leave iCloud "Desktop & Documents Folders" off, or the clone in
+   step 3 ends up in iCloud Drive.
+2. **Install the Xcode Command Line Tools.** Run this in Terminal and click
+   Install in the dialog. Homebrew needs them.
    ```bash
    xcode-select --install
-   curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install
    ```
-   Open a new terminal afterwards.
-3. **Clone the repo to `~/Documents/dotfiles`.** The path is fixed in
-   `flake.nix` as `dotfilesDir`. The repo is public, so HTTPS needs no key.
-   Keep iCloud "Desktop & Documents Folders" sync off, or the clone ends up in
-   iCloud Drive.
+3. **Paste one command in Terminal.** It installs Determinate Nix without
+   questions, clones the repo to `~/Documents/dotfiles` (the path is fixed in
+   `flake.nix` as `dotfilesDir`, and the public repo needs no key over HTTPS),
+   and runs `scripts/bootstrap` for the host you name:
    ```bash
-   nix run nixpkgs#git -- clone https://github.com/andrey-moor/dotfiles ~/Documents/dotfiles
-   cd ~/Documents/dotfiles
+   curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install --no-confirm && /nix/var/nix/profiles/default/bin/nix run nixpkgs#git -- clone https://github.com/andrey-moor/dotfiles ~/Documents/dotfiles && PATH=/nix/var/nix/profiles/default/bin:$PATH ~/Documents/dotfiles/scripts/bootstrap <host>
    ```
-4. **Bootstrap.** The script needs only Nix. Name the host, because the new
-   Mac does not have its name yet. It warns that the names differ and goes on.
-   ```bash
-   scripts/bootstrap <host>
-   ```
-   This builds the system and runs the first `darwin-rebuild switch`, which
-   also sets the machine's name. It
-   installs Homebrew itself, so do not install Homebrew by hand. Some casks
-   ask for the account password. If it stops with "Unexpected files in /etc",
-   rename the files the way the message says and run it again.
-5. **Log out and back in.** The login shell is now nushell.
-6. **Sign in to 1Password**, then turn on two settings under Settings,
+   Type the account password when asked. The bootstrap builds the system and
+   runs the first `darwin-rebuild switch`, which sets the machine's name and
+   installs Homebrew, so do not install Homebrew by hand. It warns that the
+   machine's name differs from the host and goes on. If it stops with
+   "Unexpected files in /etc", rename the files the way the message says and
+   run the last part again, `~/Documents/dotfiles/scripts/bootstrap <host>`.
+
+   Terminal does not need App Management for this first switch. In the locked
+   sources, home-manager tests that permission only on apps already in
+   `~/Applications/Home Manager Apps`, which is empty on a new Mac, and
+   Homebrew asks for it only when it replaces or changes an app that is
+   already installed. Every later switch replaces apps, so the terminal that
+   runs `just switch` needs it, see Permissions. Unverified on a blank Mac.
+4. **Log out and back in.** The login shell is now nushell. The input sources
+   and keyboard shortcuts also take effect at this login (unverified on a
+   blank Mac).
+5. **Sign in to 1Password**, then turn on two settings under Settings,
    Developer: the SSH agent and the CLI integration. The agent serves the
    items named `GitHub Personal`, `GitHub Microsoft` and `GitHub LinkedIn`.
-7. **Switch the repo to SSH.**
+6. **Switch the repo to SSH.**
    ```bash
    git remote set-url origin git@github.com:andrey-moor/dotfiles.git
    ```
-8. **Restore the sops admin key**, on the Mac where `secrets/` is edited. It
-   is the 1Password Secure Note "sops age key (dotfiles admin)". Save it as
-   `~/Library/Application Support/sops/age/keys.txt` with mode 600. Check it
-   from nushell. No output means it decrypts.
+7. **Restore the sops admin key**, on the Mac where `secrets/` is edited
+   (behemoth). It is the 1Password Secure Note "sops age key (dotfiles
+   admin)". Save it as `~/Library/Application Support/sops/age/keys.txt` with
+   mode 600. Check it from nushell. No output means it decrypts.
    ```nu
    sops -d secrets/wayvnc.yaml | ignore
    ```
-9. **Log in to FlakeHub** if the host declares the native Linux builder.
+8. **Log in to FlakeHub** if the host declares the native Linux builder.
    Access is granted per account.
    ```bash
    determinate-nixd login
-   determinate-nixd version   # lists the enabled features
    ```
-10. Work through **Manual installs**, **Sign-ins** and **Permissions** below,
-    then what the host's own README adds.
+9. **Run `just doctor` until it shows no `todo` and no `fail`.** Each `todo`
+   names the place to click. The sections below hold the detail: Manual
+   installs, Sign-ins, Permissions, Config that is not in this repo, then what
+   the host's own README adds. Doctor ends with the few steps it cannot check.
 
 From then on, `just switch` applies changes. Only the owner runs it.
 
@@ -87,31 +104,39 @@ From then on, `just switch` applies changes. Only the owner runs it.
 
 ### Apps Homebrew cannot provide
 
-| App | Why manual | Where |
-|---|---|---|
-| Xcode | Installed as `Xcode-26.3.app`. | App Store (id 497799835) or developer.apple.com |
-| Google AI Edge Foresight | No Homebrew cask, not in the App Store. On trial as a meeting note-taker. It updates itself. | developers.google.com/edge/foresight. Copy `Foresight.app` to `/Applications`. |
+`scripts/doctor` reads the two tables below. Each row with an
+`/Applications/...app` cell is an app it expects, and a `*` stands for a
+version in the name.
+
+| App | Why manual | Where | Installed as |
+|---|---|---|---|
+| Xcode | Installed as `Xcode-26.3.app`. | App Store (id 497799835) or developer.apple.com | `/Applications/Xcode*.app` |
+| Google AI Edge Foresight | No Homebrew cask, not in the App Store. On trial as a meeting note-taker. It updates itself. | developers.google.com/edge/foresight. Copy `Foresight.app` to `/Applications`. | `/Applications/Foresight.app` |
 
 ### Mac App Store
 
-`modules/darwin/workstation.nix` does not set `masApps`, on purpose. The
-Homebrew `mas` integration was unreliable on Apple Silicon. Install these from
-the App Store, or with `nix run nixpkgs#mas -- install <id>`.
+`modules/darwin/workstation.nix` does not set `masApps`, on purpose. Once
+`masApps` lists one app, the pinned Homebrew uninstalls at each switch every
+App Store app that `mas list` shows and the list lacks. `mas list` sees only
+apps Spotlight has indexed. On behemoth on 2026-12-07 it confirmed the ids of
+6 of these 12 apps and of Xcode. Declaring all 13 needs every id confirmed
+first. Install these from the App Store, or with
+`nix run nixpkgs#mas -- install <id>`.
 
-| App | id |
-|---|---|
-| 1Password for Safari | 1569813296 |
-| Asobi | 6754204833 |
-| Craft Web Clipper | 6748613311 |
-| Instapaper | 288545208 |
-| Kagi for Safari | 1622835804 |
-| Numbers Creator Studio | 361304891 |
-| Obsidian Web Clipper | 6720708363 |
-| Okta Verify | 490179405 |
-| Raycast Companion | 6738274497 |
-| Screens 5 | 1663047912 |
-| Things 3 | 904280696 |
-| uBlock Origin Lite | 6745342698 |
+| App | id | Installed as |
+|---|---|---|
+| 1Password for Safari | 1569813296 | `/Applications/1Password for Safari.app` |
+| Asobi | 6754204833 | `/Applications/Asobi.app` |
+| Craft Web Clipper | 6748613311 | `/Applications/Craft Web Clipper.app` |
+| Instapaper | 288545208 | `/Applications/Instapaper.app` |
+| Kagi for Safari | 1622835804 | `/Applications/Kagi for Safari.app` |
+| Numbers Creator Studio | 361304891 | `/Applications/Numbers Creator Studio.app` |
+| Obsidian Web Clipper | 6720708363 | `/Applications/Obsidian Web Clipper.app` |
+| Okta Verify | 490179405 | `/Applications/Okta Verify.app` |
+| Raycast Companion | 6738274497 | `/Applications/Raycast Companion.app` |
+| Screens 5 | 1663047912 | `/Applications/Screens 5.app` |
+| Things 3 | 904280696 | `/Applications/Things3.app` |
+| uBlock Origin Lite | 6745342698 | `/Applications/uBlock Origin Lite.app` |
 
 ### Developer tools kept outside Nix
 
@@ -131,7 +156,7 @@ These hold tokens that no file in this repo can supply.
 
 | Service | How |
 |---|---|
-| 1Password | App, then the two Developer settings in step 6 |
+| 1Password | App, then the two Developer settings in step 5 |
 | FlakeHub | `determinate-nixd login` |
 | Tailscale | App. rocinante is reached over it. |
 | GitHub CLI | `gh auth login` |
@@ -146,13 +171,22 @@ inside each app.
 
 ## Permissions
 
-macOS asks for these once. All are under System Settings, Privacy & Security.
+macOS asks for these once. Privacy permissions are under System Settings,
+Privacy & Security. Extensions are under System Settings, General, Login
+Items & Extensions. No configuration can grant either on a Mac without device
+management.
 
 | Permission | For | Why |
 |---|---|---|
-| App Management | The terminal that runs `just switch` (Ghostty) | home-manager copies Nix apps into `~/Applications/Home Manager Apps`. Without it the switch stops with a message. |
+| App Management | The terminal that runs `just switch` (Ghostty) | home-manager updates the Nix apps in `~/Applications/Home Manager Apps`, and Homebrew replaces apps when it upgrades a cask. Without it the switch stops with a message. The first switch does not need it, see step 3. |
 | Input Monitoring, driver extension | Karabiner-Elements | Key remapping |
-| Network extension | Little Snitch, Tailscale, Mullvad | Each app prompts on first launch |
+| Network extension | Little Snitch, Tailscale | Each app prompts on first launch. Mullvad showed no system extension on behemoth on 2026-12-07. |
+| Camera extension | OBS, Imaging Edge Webcam | Their virtual cameras. Only if you use them. On behemoth both wait for approval. |
+
+`just doctor` checks the extensions. It checks App Management and Input
+Monitoring only when the terminal has Full Disk Access, because only then can
+it read the permission lists. Otherwise it prints them as `todo` to confirm by
+hand.
 
 ## Config that is not in this repo
 
@@ -164,7 +198,21 @@ macOS asks for these once. All are under System Settings, Privacy & Security.
 | Codex provider config | `~/.codex/config.toml`, `~/.codex/azure.config.toml`, `~/.codex/model-catalog.json` | Copy by hand. They name a private Azure endpoint, and this repo is public. |
 | Project LaunchAgents | `~/Library/LaunchAgents/com.andreym.*.plist` | Each belongs to a project, which installs it. One of them expects an npm-installed `codex` at `/opt/homebrew/bin/codex`. |
 | npm global packages `gsd-pi` and `xcodebuildmcp` | `/opt/homebrew/lib/node_modules` | `npm install -g` by hand, from before Nix led on PATH. They sit in Homebrew's `node`, which no file declares. Homebrew installed it only as a dependency of `agent-browser` and `firebase-cli`. A new `npm install -g` goes to `~/.npm-global`, set in `config/nushell/env.nu`. |
-| Dock layout | macOS | Arrange it by hand. `modules/darwin/default.nix` sets the Dock's size and behaviour, not which apps are in it. |
+
+Declared since 2026-12-07 and no longer by hand: the Dock's apps and folder,
+input sources, keyboard shortcuts, the font, Rosetta and Remote Login. Their
+values were read from behemoth. A Dock tile for an app that is not installed
+yet, such as Things before the App Store step, shows a question mark until
+the app arrives (unverified on a blank Mac).
+
+### Left out on purpose
+
+| What | Why it is not declared |
+|---|---|
+| Sleep and display sleep | nix-darwin's `power.sleep` sets one value for battery and power adapter alike. behemoth uses different values for each (`pmset -g custom`), so declaring would change the battery settings. |
+| Time zone | macOS sets it automatically from the location. `time.timeZone` would turn that off. |
+| App Store apps | See Mac App Store above. |
+| App Store automatic updates | Off on behemoth (`com.apple.commerce AutoUpdate`). Not declared, because it is unclear whether that is a choice. |
 
 ## Apps upgraded while running
 
