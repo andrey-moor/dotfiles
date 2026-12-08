@@ -8,10 +8,12 @@ to rocinante) and the native Linux builder.
 
 ## What differs from the runbook
 
-- **Bootstrap:** `scripts/bootstrap behemoth`.
-- **sops admin key:** this is the Mac where `secrets/` is edited, so step 8
+- **Bootstrap:** the host name in step 3 is `behemoth`.
+- **sops admin key:** this is the Mac where `secrets/` is edited, so step 7
   applies.
-- **FlakeHub:** the host declares the native Linux builder, so step 9 applies.
+- **FlakeHub:** the host declares the native Linux builder, so step 8 applies.
+- **Remote Login:** declared in `hosts/behemoth/default.nix`, keys only, with
+  the personal 1Password key.
 - **OrbStack:** open it once to finish its own setup. Turn on its Kubernetes
   in OrbStack's settings. `orbctl config show` prints `k8s.enable: true` when
   it is on.

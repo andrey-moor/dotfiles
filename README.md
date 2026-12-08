@@ -29,19 +29,29 @@ files. A Mac's host file imports a role instead: `modules/darwin/workstation.nix
 `docs/new-mac.md` is the runbook for a new Mac. It covers the
 bootstrap, and everything Nix cannot declare: manual apps, sign-ins and
 permission prompts. `hosts/<host>/README.md` lists what differs on one machine.
-The short version, for a host that is already in `flake.nix`:
-
-```bash
-curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install
-nix run nixpkgs#git -- clone https://github.com/andrey-moor/dotfiles ~/Documents/dotfiles
-cd ~/Documents/dotfiles
-scripts/bootstrap <host>
-```
+The short version, for a host that is already in `flake.nix`: Setup
+Assistant, `xcode-select --install`, then one pasted command that installs
+Determinate Nix, clones the repo and runs `scripts/bootstrap <host>` (the
+command is in the runbook, step 3). Then the steps only a person can do, and
+`just doctor` until it shows no `todo` and no `fail`.
 
 `scripts/bootstrap` needs only Nix. It takes the host name because a new Mac
 does not have that name yet. The first switch sets the name and installs
 Homebrew, nix-darwin and every package, `just` included. After that,
 `just switch` applies changes.
+
+`scripts/doctor` is read-only. It evaluates the host once and checks the Mac
+against it: the running system, casks, fonts, every declared
+`system.defaults` value, launchd jobs, home-manager's links, signing,
+sign-ins it can detect, extensions and permissions. Each line is `ok`,
+`todo`, `fail` or `skip`. Nobody has run it on a blank Mac yet.
+
+Where a Mac's settings live: `modules/darwin/default.nix` holds what every
+Mac needs (Determinate Nix, the user, the login shell).
+`modules/darwin/workstation.nix` holds the desktop settings, fonts, casks and
+home-manager bundles of every workstation. `modules/darwin/server.nix` holds
+a headless server's power and Remote Login settings. The host file holds what
+one machine alone has, such as behemoth's Remote Login and Linux builder.
 
 ## Adding a host
 
@@ -83,6 +93,7 @@ If needed, add an ssh alias in `home/shell/ssh.nix`, and a key and a rule in
 ```bash
 just switch      # Apply this machine's configuration
 just build       # Build without applying
+just doctor      # Check this Mac against the config, list what is left (read-only)
 just update      # Update flake inputs (nixpkgs, etc.)
 just clean       # Delete old generations (removes the rollback)
 just fmt         # Format nix files (nixfmt)
@@ -199,7 +210,7 @@ Neovim/nushell/alacritty configs are symlinked from `config/` by the home-manage
 ├── overlays/              # nixpkgs overlays
 ├── packages/              # Local package definitions
 ├── config/                # Mutable configs (nvim, nushell, alacritty, karabiner, containers)
-├── scripts/               # Helpers: yubikey
+├── scripts/               # Helpers: host, bootstrap, switch, build, doctor, lint, yubikey
 ├── tests/                 # Eval tests (theme, imports, hostnames, fixtures), the hosts/ fixtures, rocinante's VM tests
 ├── docs/new-mac.md        # New-Mac runbook
 ├── justfile               # Command runner

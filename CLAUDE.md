@@ -7,6 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 just switch          # Build and apply this machine's configuration
 just build           # Build without applying
+just doctor          # Read-only check of this Mac against the config: ok, todo, fail, skip
 just update          # Update flake inputs (nixpkgs, etc.)
 just fmt             # Format nix files (nixfmt over `git ls-files '*.nix'`)
 just lint            # Same gate as CI: nixfmt --check + statix + deadnix + shellcheck + actionlint
@@ -64,7 +65,8 @@ Layout:
   - `dev` — dev tooling every workstation gets
   - `darwin` / `linux` — platform-only members (`darwin` is for workstation Macs)
 - `home/{shell,dev,linux,profiles}/*.nix` — the feature files themselves.
-- `modules/darwin/*.nix` — macOS system-level (nix-darwin) modules, imported explicitly by each Mac's host file. `default.nix` is every Mac's base, Determinate Nix included, and sets `system.primaryUser` from the `user` argument; the other darwin modules and the host read it from there. Each Mac also imports one role: `workstation.nix` (every cask, formula and home-manager import the workstations share, by owner decision, plus `homebrew.nix`) or `server.nix` (headless: no sleep, restart after power failure, sshd, `home/base.nix` only). Host roles `containers.nix` and `yubikey-share.nix` are imported by the host that has them.
+- `modules/darwin/*.nix` — macOS system-level (nix-darwin) modules, imported explicitly by each Mac's host file. `default.nix` is every Mac's base (Determinate Nix, the user, the login shell) and sets `system.primaryUser` from the `user` argument; the other darwin modules and the host read it from there. Each Mac also imports one role: `workstation.nix` (every desktop setting, font, cask, formula and home-manager import the workstations share, by owner decision, plus `homebrew.nix`) or `server.nix` (headless: no sleep, restart after power failure, sshd, `home/base.nix` only). Host roles `containers.nix` (which also installs Rosetta) and `yubikey-share.nix` are imported by the host that has them. A setting only one machine has goes in its host file, as behemoth's Remote Login does.
+- Where a macOS setting goes: a nix-darwin option when one exists (check it against the locked source with `nix eval .#darwinConfigurations.<host>.options.<path>.declarations`), else `system.defaults.CustomUserPreferences` with the domain and key read back from the real Mac by `defaults export`. Every desktop value in `workstation.nix` equals behemoth's on 2026-12-07. `homebrew.masApps` stays unset: once it lists one app, the pinned Homebrew's bundle cleanup uninstalls every App Store app `mas list` shows that the list lacks.
 - `modules/nixos/{base,containers,desktop-hyprland,desktop-theme}.nix` — NixOS system modules, imported by `hosts/rocinante/common.nix`. They take the user name from the `user` argument.
 
 A host imports the bundles it wants plus any one-off feature files (e.g. rocinante adds `home/dev/lmstudio.nix`).
@@ -169,7 +171,12 @@ configuration. Run `determinate-nixd version` to see which features are enabled.
 
 **New Mac:** `docs/new-mac.md` is the runbook. It lists what Nix cannot declare
 (manual apps, App Store apps, sign-ins, permission prompts) and must be kept current when
-such a thing is added. `hosts/behemoth/README.md` lists only what differs on behemoth:
+such a thing is added. `scripts/doctor` (`just doctor`) is the read-only judge: one
+`nix eval` of the host gives the casks, formulae, fonts, every `system.defaults` value,
+launchd labels and home-manager files it checks, so a new declaration is checked without
+editing it. The manual and App Store apps it expects are the runbook table rows with an
+`/Applications/...app` cell. It must stay bash 3.2, sudo-free and silent about secrets
+(exit codes, counts and file existence only). `hosts/behemoth/README.md` lists only what differs on behemoth:
 its host roles, the Linux builder and Mullvad.
 
 **Homebrew:** formulae and casks are pinned by the `homebrew-core` and `homebrew-cask`
@@ -242,7 +249,7 @@ A new workstation Mac, for example `newmac`:
 
 A headless server Mac is the same with `modules/darwin/server.nix` in place of `workstation.nix`. `tests/hosts/server.nix` is the example, and `checks.fixtures` keeps both fixtures honest.
 
-The first switch on the machine is `scripts/bootstrap newmac` from the clone. It needs only Nix, not `just` or the dev shell, and the host name is required while the machine is still called something else. The switch sets the machine's name to `newmac`. After that `just switch` finds the host by `uname -n`.
+The first switch on the machine is `scripts/bootstrap newmac` from the clone. It needs only Nix, not `just` or the dev shell, and the host name is required while the machine is still called something else. The switch sets the machine's name to `newmac`. After that `just switch` finds the host by `uname -n`. `just doctor` then lists what is left.
 
 A NixOS host is a `nixosConfigurations.<name>` block in `flake.nix` like rocinante's (`nixosBase` plus its host directory), with a CI build job like `build-rocinante-nixos`. A Linux host with standalone home-manager is a `homeConfigurations.<name>` block like rocinante's Arch one. The scripts handle both, and both checks read them.
 

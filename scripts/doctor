@@ -436,7 +436,7 @@ elif [ -z "$key_file" ]; then
 elif [ -f "$key_file" ]; then
   say ok age-key "the sops admin key file exists"
 else
-  say todo age-key "missing. Restore it from 1Password, docs/new-mac.md step 8"
+  say todo age-key "missing. Restore it from 1Password, docs/new-mac.md step 7"
 fi
 
 if cfg_has '.casks | map(sub(".*/"; ""))' 1password; then
