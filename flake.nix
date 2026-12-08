@@ -172,6 +172,7 @@
       # evaluate them and nobody installs them. They stay out of
       # darwinConfigurations, so scripts/host never offers them as a host.
       fixtures = {
+        newmac = mkDarwin ./tests/hosts/newmac.nix;
         server = mkDarwin ./tests/hosts/server.nix;
       };
     in
@@ -220,7 +221,7 @@
         default = import ./shell.nix { pkgs = mkPkgs system; };
       });
 
-      # The first three throw while they are evaluated, so CI's
+      # The first four throw while they are evaluated, so CI's
       # `nix flake check --no-build` runs them without building anything.
       # The rocinante VM tests boot x86_64 NixOS under KVM. They exist for
       # that system only, and CI builds them in their own jobs.
@@ -241,6 +242,9 @@
             }
           );
           hostnames = pkgs.writeText "hostnames-test" (import ./tests/hostnames.nix { inherit lib self; });
+          fixtures = pkgs.writeText "fixtures-test" (
+            import ./tests/fixtures.nix { inherit lib self fixtures; }
+          );
         }
         // lib.optionalAttrs (system == "x86_64-linux") {
           rocinante-desktop = pkgs.testers.runNixOSTest (
