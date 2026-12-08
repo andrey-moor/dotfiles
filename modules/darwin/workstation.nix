@@ -6,7 +6,7 @@
 # cask, formula and home-manager import here is shared by every workstation
 # Mac, by owner decision.
 #
-# hosts/behemoth/README.md is the runbook. It lists everything this file cannot
+# docs/new-mac.md is the runbook. It lists everything this file cannot
 # declare: manual apps, sign-ins and permission prompts.
 
 {
@@ -79,8 +79,8 @@ in
       "firebase-cli"
       "supabase"
     ];
-    # Mac App Store apps are installed by hand, see hosts/behemoth/README.md,
-    # so masApps is not set. nix-homebrew's brew-bundle mas integration is
+    # Mac App Store apps are installed by hand, see docs/new-mac.md, so
+    # masApps is not set. nix-homebrew's brew-bundle mas integration is
     # flaky on Apple Silicon.
   };
 
@@ -109,7 +109,7 @@ in
       # Copy Nix GUI apps into ~/Applications/Home Manager Apps so Spotlight
       # and Raycast index them. Symlinks (linkApps, the default below state
       # version 25.11) are not indexed. The terminal that runs `just switch`
-      # needs App Management permission, see hosts/behemoth/README.md.
+      # needs App Management permission, see docs/new-mac.md.
       targets.darwin.copyApps.enable = true;
       targets.darwin.linkApps.enable = false;
 

@@ -45,6 +45,7 @@ Shared pieces, all inline in `flake.nix`:
 - **`user`** — the one user name, bound once. Modules take it as the `user` function argument.
 - **`mkPkgs system`** — `import nixpkgs` with `config.allowUnfree = true` and overlays, in order: `./overlays`, a `pkgs.main` overlay (nixpkgs master, also allowUnfree, for packages that land there first), `nur.overlays.default`.
 - **`mkDarwin hostModule`** — the nix-darwin system for one Mac: `aarch64-darwin`, `mkPkgs`, the home-manager wiring with `homeBase` as shared modules, the Determinate and nix-homebrew modules, then the host module.
+- **`fixtures`** — two evaluation-only Macs, `mkDarwin ./tests/hosts/newmac.nix` (a workstation) and `mkDarwin ./tests/hosts/server.nix`. Only the checks read them. They stay out of `darwinConfigurations`, so `scripts/host` never lists them.
 - **`specialArgs` / `extraSpecialArgs` = `{ inherit inputs user dotfilesDir; }`** — `dotfilesDir` is derived from `user` per platform (`/Users/<user>/Documents/dotfiles` on a Mac, `/home/<user>/dotfiles` on Linux), not an option. Modules take it as a function argument.
 - **`homeBase`** — `./home` (HM base: stateVersion, the nixpkgs release check, `$DOTFILES`, xdg, core packages) + `sops-nix.homeManagerModules.sops`, applied on every host.
 - **`nixosBase` / `nixosArgs`** — the modules every NixOS system loads (home-manager with `homeBase`, sops-nix) and its `specialArgs`. `nixosConfigurations.rocinante` and the `rocinante-desktop` VM test both use them.
@@ -57,12 +58,13 @@ Each `hosts/<host>/default.nix` is a self-contained plain module: its own `impor
 **Importing a module is what enables it.** There is no auto-discovery and no `enable` flag on ordinary modules.
 
 Layout:
-- `home/{core,dev,darwin,linux}.nix` — bundles: plain `{ imports = [ ... ]; }` lists.
-  - `core` — profile + shell tools every host gets
-  - `dev` — dev tooling every host gets
-  - `darwin` / `linux` — platform-only members
+- `home/{base,core,dev,darwin,linux}.nix` — bundles: plain `{ imports = [ ... ]; }` lists.
+  - `base` — profile + shell tools every host gets, a headless server too
+  - `core` — `base` plus the workstation pieces: terminal configs, GPG with the YubiKey tools, the 1Password keys and commit signing, the VPN client
+  - `dev` — dev tooling every workstation gets
+  - `darwin` / `linux` — platform-only members (`darwin` is for workstation Macs)
 - `home/{shell,dev,linux,profiles}/*.nix` — the feature files themselves.
-- `modules/darwin/{default,containers,homebrew,yubikey-share}.nix` — macOS system-level (nix-darwin) modules, imported explicitly by each Mac's host file. `default.nix` sets `system.primaryUser` from the `user` argument; the other darwin modules and the host read it from there.
+- `modules/darwin/*.nix` — macOS system-level (nix-darwin) modules, imported explicitly by each Mac's host file. `default.nix` is every Mac's base, Determinate Nix included, and sets `system.primaryUser` from the `user` argument; the other darwin modules and the host read it from there. Each Mac also imports one role: `workstation.nix` (every cask, formula and home-manager import the workstations share, by owner decision, plus `homebrew.nix`) or `server.nix` (headless: no sleep, restart after power failure, sshd, `home/base.nix` only). Host roles `containers.nix` and `yubikey-share.nix` are imported by the host that has them.
 - `modules/nixos/{base,containers,desktop-hyprland,desktop-theme}.nix` — NixOS system modules, imported by `hosts/rocinante/common.nix`. They take the user name from the `user` argument.
 
 A host imports the bundles it wants plus any one-off feature files (e.g. rocinante adds `home/dev/lmstudio.nix`).
@@ -75,7 +77,7 @@ A host imports the bundles it wants plus any one-off feature files (e.g. rocinan
      home.packages = [ pkgs.mytool ];
    }
    ```
-2. Add it to a bundle (`home/core.nix`, `home/dev.nix`, ...) if every host should have it, or to a single host's `imports` if not.
+2. Add it to a bundle (`home/base.nix` if a headless server needs it too, else `home/core.nix`, `home/dev.nix`, ...) if every host should have it, or to a single host's `imports` if not.
 3. `just switch`.
 
 Add an option only when two hosts need the *same* module with *different* values.
@@ -110,17 +112,18 @@ A value no host sets is a `let` binding in its module, not an option.
 
 ### Formatting & Lint
 
-`nix fmt` uses `pkgs.nixfmt`. `just fmt` formats. `scripts/lint` is the gate: `nixfmt --check` over `git ls-files '*.nix'`, `statix check .`, `deadnix --fail`, `shellcheck -S warning` over the tracked scripts, and `actionlint`. `just lint` and the CI `lint` job both run it. CI runs that job alongside `flake-check`, the per-host builds (`build-behemoth`, `build-rocinante` for Arch, `build-rocinante-nixos`) and `test-rocinante-desktop`. The two rocinante NixOS jobs first run `scripts/ci-free-disk`, because the runner's free disk is smaller than the closure. `.github/workflows/unlock.yaml` runs the unlock VM test when its inputs change.
+`nix fmt` uses `pkgs.nixfmt`. `just fmt` formats. `scripts/lint` is the gate: `nixfmt --check` over `git ls-files '*.nix'`, `statix check .`, `deadnix --fail`, `shellcheck -S warning` over the tracked scripts, and `actionlint`. `just lint` and the CI `lint` job both run it. CI runs that job alongside `flake-check`, the per-host builds and `test-rocinante-desktop`. The per-host builds are one `build` job with a matrix entry per host. Its `name: build-${{ matrix.host }}` gives the check names branch protection requires (`build-behemoth`, `build-rocinante` for Arch, `build-rocinante-nixos`): a job name that uses a matrix value gets no matrix values appended. `build-rocinante-nixos` and `test-rocinante-desktop` first run `scripts/ci-free-disk`, because the runner's free disk is smaller than the closure. `.github/workflows/unlock.yaml` runs the unlock VM test when its inputs change.
 
 `statix.toml` disables `repeated_keys` (flat dotted paths like `home.packages` / `programs.git.enable` are the nixpkgs idiom here).
 
 ### Checks
 
-`checks.<system>` holds three eval tests. Each one throws while it is evaluated, so `nix flake check --no-build --all-systems` (the CI `flake-check` job) runs them without building anything:
+`checks.<system>` holds four eval tests. Each one throws while it is evaluated, so `nix flake check --no-build --all-systems` (the CI `flake-check` job) runs them without building anything:
 
 - `theme` (`tests/theme.nix`) — the theme library. `just test-theme` prints its result.
-- `imports` (`tests/imports.nix`) — fails when a `.nix` file under `home/` or `modules/` is loaded by no host. It reads each configuration's module `graph`, and evaluates the home-manager user inside a nix-darwin or NixOS host again to read that graph too. On rocinante's re-image day it names the Arch-only home modules to delete.
+- `imports` (`tests/imports.nix`) — fails when a `.nix` file under `home/` or `modules/` is loaded by no host. It reads each configuration's module `graph`, and evaluates the home-manager user inside a nix-darwin or NixOS host again to read that graph too. The `fixtures` count as hosts, which is how `modules/darwin/server.nix` passes before a real server exists. On rocinante's re-image day it names the Arch-only home modules to delete.
 - `hostnames` (`tests/hostnames.nix`) — fails when a nix-darwin or NixOS host sets a `networking.hostName` that differs from its name in `flake.nix`. `just` and `darwin-rebuild` pick the configuration by host name.
+- `fixtures` (`tests/fixtures.nix`) — instantiates the system derivation of both fixture Macs without building it, then fails when the server fixture has casks or has openvpn or the YubiKey tools in its home packages, or when the workstation fixture's casks differ from behemoth's minus the ones behemoth's host roles (`containers.nix`, `yubikey-share.nix`) declare.
 
 `checks.x86_64-linux` also holds two NixOS VM tests. They need x86_64 Linux with KVM, so `--no-build` only evaluates them and CI builds them in their own jobs:
 
@@ -156,16 +159,18 @@ Primary macOS workstation. Dotfiles at `/Users/andreym/Documents/dotfiles`.
 **Build/switch:** `just switch` (runs `nh darwin switch`, or `darwin-rebuild switch` when nh is missing)
 
 **Determinate Nix and the Linux builder:** Determinate Nix is configured through
-`determinateNix.*` in `hosts/behemoth/default.nix`, not through `nix.*`. The module
-owns `/etc/determinate/config.json` and `/etc/nix/nix.custom.conf`, and it sets
-`nix.enable = false` itself. `determinateNix.determinateNixd.builder` declares
-Determinate's native Linux builder, so `nix build` for aarch64-linux derivations runs
+`determinateNix.*`, not through `nix.*`. `modules/darwin/default.nix` sets
+`determinateNix.enable` for every Mac. The module owns `/etc/determinate/config.json`
+and `/etc/nix/nix.custom.conf`, and it sets `nix.enable = false` itself.
+`determinateNix.determinateNixd.builder` in `hosts/behemoth/default.nix` declares
+Determinate's native Linux builder and its size, so `nix build` for aarch64-linux derivations runs
 locally on this Mac. Access to that builder is granted per FlakeHub account, not by
 configuration. Run `determinate-nixd version` to see which features are enabled.
 
-**New Mac:** `hosts/behemoth/README.md` is the runbook. It lists what Nix cannot declare
+**New Mac:** `docs/new-mac.md` is the runbook. It lists what Nix cannot declare
 (manual apps, App Store apps, sign-ins, permission prompts) and must be kept current when
-such a thing is added.
+such a thing is added. `hosts/behemoth/README.md` lists only what differs on behemoth:
+its host roles, the Linux builder and Mullvad.
 
 **Homebrew:** formulae and casks are pinned by the `homebrew-core` and `homebrew-cask`
 flake inputs. `cleanup = "zap"` removes anything not declared, so a cask installed by hand
@@ -180,7 +185,7 @@ replaces an app that may still be running. The switch ends with a warning that n
 store by a launchd agent (`modules/darwin/containers.nix`), so an edit needs `just switch`. Images are pinned by tag
 and digest and updated by Renovate. Secrets are `op://` references in `gateway.env.tpl`, rendered by
 `just gateway-secrets`. The model server (LM Studio) runs on the host, because no macOS container can use the GPU.
-Codex reaches the gateway through the profile files in `home/dev/codex-gateway.nix`. The runbook has the details.
+Codex reaches the gateway through the profile files in `home/dev/codex-gateway.nix`. `hosts/behemoth/README.md` has the details.
 
 **YubiKey for rocinante:** `just yubikey` / `just yubikey-back` (`scripts/yubikey`).
 `modules/darwin/yubikey-share.nix` declares the VirtualHere server as a root launchd
@@ -227,13 +232,15 @@ theme library.
 
 ## Adding a host
 
-A new Mac, for example `newmac`:
+A new workstation Mac, for example `newmac`:
 
 1. `flake.nix`: add `newmac = mkDarwin ./hosts/newmac;` to `darwinConfigurations`.
-2. `hosts/newmac/default.nix`: import `modules/darwin/default.nix` and the darwin modules it wants, set `determinateNix.enable = true` and `networking.hostName = "newmac"` (`checks.hostnames` fails on any other value), and import the home bundles under `home-manager.users.${config.system.primaryUser}`. `hosts/behemoth/default.nix` is the full example.
-3. `hosts/newmac/README.md`: only what differs from the runbook in `hosts/behemoth/README.md`.
-4. `.github/workflows/ci.yaml`: a `build-newmac` job like `build-behemoth`. Then add it to the required checks in the GitHub branch protection.
+2. `hosts/newmac/default.nix`, about 10 lines: import `modules/darwin/default.nix` and `modules/darwin/workstation.nix`, and set `networking.hostName = "newmac"` (`checks.hostnames` fails on any other value) and `networking.computerName`. `tests/hosts/newmac.nix` is the same file without the computer name. Host roles (`containers.nix`, `yubikey-share.nix`) and a Linux builder size go here too, as in `hosts/behemoth/default.nix`. Keep `default.nix` imported by the host, before the roles: moving it into `workstation.nix` puts its definitions one import level deeper and reorders list options such as `environment.systemPackages`.
+3. `hosts/newmac/README.md`, optional: only what differs from the runbook in `docs/new-mac.md`.
+4. `.github/workflows/ci.yaml`: one entry in the `build` job's matrix (`host`, `runner`, `attr`). Then add its check `build-newmac` to the required checks in the GitHub branch protection.
 5. If needed: an ssh alias in `home/shell/ssh.nix`, and a key and a rule in `.sops.yaml` if the host holds a secret.
+
+A headless server Mac is the same with `modules/darwin/server.nix` in place of `workstation.nix`. `tests/hosts/server.nix` is the example, and `checks.fixtures` keeps both fixtures honest.
 
 The first switch on the machine is `scripts/bootstrap newmac` from the clone. It needs only Nix, not `just` or the dev shell, and the host name is required while the machine is still called something else. The switch sets the machine's name to `newmac`. After that `just switch` finds the host by `uname -n`.
 

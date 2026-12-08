@@ -1,4 +1,4 @@
-# home/dev.nix -- dev tooling every host gets
+# home/dev.nix -- dev tooling every workstation gets
 #
 # Host-specific dev tools are imported by the host or its role instead:
 #   codex-gateway  workstation Macs (modules/darwin/workstation.nix)

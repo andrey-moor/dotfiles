@@ -5,7 +5,8 @@
 # size and two host roles, the containers with the LLM gateway and the
 # YubiKey lent to rocinante.
 #
-# README.md in this directory is the new-Mac runbook.
+# docs/new-mac.md is the runbook. README.md in this directory lists what
+# differs on this machine.
 
 {
   imports = [
