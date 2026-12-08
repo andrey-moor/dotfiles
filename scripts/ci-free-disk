@@ -6,7 +6,8 @@
 #   scripts/ci-free-disk
 #
 # It removes toolchains the Nix jobs never use and prints the free space
-# before and after, so the log shows what it gained.
+# before and after, so the log shows what it gained. With 60 GB or more free
+# it deletes nothing.
 set -euo pipefail
 
 if [ "${GITHUB_ACTIONS:-}" != true ]; then
@@ -15,6 +16,16 @@ if [ "${GITHUB_ACTIONS:-}" != true ]; then
 fi
 
 df -h /
+
+# The largest job needs about 40 GB: a 23 GB store, an 8 GB cache archive while
+# it is restored, and the build. In December 2026 ubuntu-latest started with
+# 87 GB free, and deleting took one to two minutes, so it is skipped then.
+avail_gb=$(df -BG --output=avail / | tail -n 1 | tr -dc '0-9')
+if [ "$avail_gb" -ge 60 ]; then
+  printf '%s GB free, at least 60 GB, nothing to delete\n' "$avail_gb"
+  exit 0
+fi
+
 sudo rm -rf \
   /usr/share/dotnet \
   /usr/local/lib/android \
