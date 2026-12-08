@@ -373,6 +373,53 @@ if cfg_has '.casks | map(sub(".*/"; ""))' orbstack; then
   fi
 fi
 
+# --- the containers role ------------------------------------------------------
+
+# The role's names come from config/containers/names.json, the file
+# modules/darwin/containers.nix reads. Its "old" entry holds the names the
+# role had on behemoth before. Each one still on this Mac is a todo, so the
+# move cannot be left half done. hosts/behemoth/README.md, "Moving to the
+# role's names", gives the order.
+names() { "$jq" -r ".$1 // empty" "$root/config/containers/names.json"; }
+if ! cfg_has '.agents' "$(names label)"; then
+  say skip containers "the host does not import the containers role"
+else
+  env_file="$home/$(names envFile)"
+  if [ -f "$env_file" ]; then
+    say ok gateway-secrets "$env_file exists"
+  else
+    say todo gateway-secrets "$env_file is missing. Run: just gateway-secrets"
+  fi
+
+  old_label=$(names old.label)
+  if [ -n "$old_label" ]; then
+    docker=$(names docker)
+    left=0
+    if launchctl print "gui/$uid/$old_label" > /dev/null 2>&1; then
+      left=1
+      say todo "leftover agent" "$old_label is still loaded. Run: just switch"
+    fi
+    old_project=$(names old.project)
+    if ! projects=$(limit 10 "$docker" compose ls --all --format json 2> /dev/null); then
+      say skip "leftover project" "Docker does not answer, so the Compose project $old_project was not looked for"
+    elif [ "$(printf '%s' "$projects" | "$jq" --arg p "$old_project" 'any(.[]; .Name == $p)')" = true ]; then
+      left=1
+      say todo "leftover project" "the Compose project $old_project still exists. Once $env_file exists, run: $docker compose -p $old_project down, then just gateway-up. down without -v keeps the volume"
+    fi
+    old_dir="$home/$(names old.envDir)"
+    if [ -e "$old_dir" ]; then
+      left=1
+      say todo "leftover folder" "$old_dir holds the old secrets file. Once $env_file exists, run: rm -r $old_dir"
+    fi
+    old_log="$home/$(names old.logFile)"
+    if [ -e "$old_log" ]; then
+      left=1
+      say todo "leftover log" "$old_log is the old agent's log. Run: rm $old_log"
+    fi
+    [ "$left" = 1 ] || say ok leftovers "nothing is left from the old names"
+  fi
+fi
+
 # --- Nix ----------------------------------------------------------------------
 
 if [ "$(cfg '.builder // empty')" = enabled ]; then
