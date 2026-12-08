@@ -3,8 +3,8 @@
 # A workstation Mac's host file imports default.nix (every Mac) and this file,
 # then adds only what belongs to the machine: its names, the
 # Linux builder's size and its host roles (containers, YubiKey sharing). Every
-# cask, formula and home-manager import here is shared by every workstation
-# Mac, by owner decision.
+# desktop setting, cask, formula and home-manager import here is shared by
+# every workstation Mac, by owner decision.
 #
 # docs/new-mac.md is the runbook. It lists everything this file cannot
 # declare: manual apps, sign-ins and permission prompts.
@@ -23,6 +23,46 @@ in
   imports = [
     ./homebrew.nix
   ];
+
+  # macOS system preferences
+  system.defaults = {
+    # Dock settings
+    dock = {
+      show-recents = false;
+      mru-spaces = false;
+      tilesize = 43;
+    };
+
+    # Finder settings
+    finder = {
+      AppleShowAllExtensions = true;
+      FXEnableExtensionChangeWarning = false;
+      FXPreferredViewStyle = "Nlsv"; # list view
+      QuitMenuItem = true;
+      ShowPathbar = true;
+      ShowStatusBar = true;
+    };
+
+    # Global settings
+    NSGlobalDomain = {
+      AppleInterfaceStyle = "Dark";
+      AppleShowAllExtensions = true;
+      InitialKeyRepeat = 15;
+      KeyRepeat = 2;
+      NSAutomaticCapitalizationEnabled = false;
+      NSAutomaticSpellingCorrectionEnabled = false;
+    };
+
+    # Trackpad
+    trackpad = {
+      Clicking = true;
+      TrackpadRightClick = true;
+    };
+  };
+
+  # Security settings (Touch ID for sudo, including inside tmux)
+  security.pam.services.sudo_local.touchIdAuth = true;
+  security.pam.services.sudo_local.reattach = true;
 
   # LM Studio (cask below) is the model runtime of the local gateway,
   # modules/darwin/containers.nix. Ollama was removed on 2026-11-16: the
