@@ -34,6 +34,7 @@
   lib,
   config,
   pkgs,
+  user,
   ...
 }:
 
@@ -81,6 +82,15 @@ let
   luaTable =
     attrs: "{ " + concatStringsSep ", " (mapAttrsToList (k: v: "${k} = ${luaStr v}") attrs) + " }";
 
+  # The autologin session at boot (initial_session below) starts locked.
+  # start-hyprland passes everything after `--` to Hyprland
+  # (start/src/main.cpp). --locked-cmd makes Hyprland lock the session before
+  # it runs any client or exec, then spawn the locker (src/main.cpp,
+  # src/Compositor.cpp, initServer). If hyprlock fails to start, the session
+  # stays locked with no way in. If Hyprland crashes while locked,
+  # start-hyprland starts it again with --locked (start/src/core/Instance.cpp).
+  lockedSessionCommand = "${sessionCommand} -- --locked-cmd ${getExe pkgs.hyprlock}";
+
   execOnce = [
     # Hand the session to systemd: greetd-launched Hyprland does not activate
     # graphical-session.target by itself, and user units WantedBy it (wayvnc)
@@ -118,6 +128,8 @@ let
     hl.config({
         cursor = {
             -- aquamarine ignores WLR_NO_HARDWARE_CURSORS; this is the replacement.
+            -- Software cursors are drawn into the frame, so wayvnc captures
+            -- the pointer with the picture.
             no_hardware_cursors = true,
         },
     })
@@ -147,8 +159,7 @@ in
   options.modules.nixos.desktop = {
     monitor = mkOption {
       type = types.str;
-      default = "Virtual-1,preferred,auto,1";
-      description = "Monitor as the hyprlang `output,mode,position,scale` line. Pinned because virtio-gpu reports no EDID, so there is no mode list to negotiate.";
+      description = "Monitor as the hyprlang `output,mode,position,scale` line. No default: every host states the output it draws on.";
     };
 
     terminal = mkOption {
@@ -160,13 +171,7 @@ in
     extraExecOnce = mkOption {
       type = types.listOf types.str;
       default = [ ];
-      description = "Extra commands run once at compositor start. Lets guest/hardware modules add session autostarts without this module knowing about them.";
-    };
-
-    greeting = mkOption {
-      type = types.nullOr types.str;
-      default = null;
-      description = "Text tuigreet shows above the login box.";
+      description = "Extra commands run once at compositor start, after the session start. The autologin session is already locked by then. Lets a host add autostarts, such as creating its headless output, without this module knowing about them.";
     };
   };
 
@@ -200,10 +205,15 @@ in
 
     services.greetd = {
       enable = true;
+      # The first session of each boot starts without a login, so a restart
+      # brings the desktop back with nobody at the machine. It starts locked
+      # (lockedSessionCommand above). After a logout tuigreet asks.
+      settings.initial_session = {
+        command = lockedSessionCommand;
+        inherit user;
+      };
       settings.default_session = {
-        command = "${lib.getExe pkgs.tuigreet} --time --remember${
-          optionalString (cfg.greeting != null) " --greeting ${escapeShellArg cfg.greeting}"
-        } --cmd ${sessionCommand}";
+        command = "${lib.getExe pkgs.tuigreet} --time --remember --cmd ${sessionCommand}";
         user = "greeter";
       };
     };

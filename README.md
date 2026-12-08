@@ -10,8 +10,10 @@ Nix-based dotfiles for macOS (nix-darwin) and Linux (NixOS/home-manager).
 - **Homebrew** (macOS): GUI applications via casks
 
 `flake.nix` is hand-rolled and names every host explicitly: `darwinConfigurations.behemoth`
-(nix-darwin + home-manager, one `mkDarwin ./hosts/behemoth` line) and
-`homeConfigurations.rocinante` (standalone home-manager on foreign Linux). It binds the user
+(nix-darwin + home-manager, one `mkDarwin ./hosts/behemoth` line),
+`homeConfigurations.rocinante` (standalone home-manager on the Arch install that runs there
+today) and `nixosConfigurations.rocinante` (NixOS with home-manager, for after the machine is
+re-imaged, see `hosts/rocinante/README.md`). It binds the user
 name once, shares a `mkPkgs` helper (allowUnfree; overlays `./overlays`, a `pkgs.main`
 overlay from nixpkgs master, and NUR) and passes `{ inherit inputs user dotfilesDir; }` as
 `specialArgs` / `extraSpecialArgs`.
@@ -55,6 +57,9 @@ The host is this machine's name (`uname -n` up to the first dot) unless
 `just --set host <name> ...` names another. Each recipe calls a script under `scripts/`.
 `switch`, `build` and `bootstrap` run `darwin-rebuild`, `nixos-rebuild` or the home-manager
 activation, depending on which flake output holds the host. `just switch --plain` skips nh.
+rocinante is in two outputs until its re-image. A machine that runs NixOS picks the NixOS one,
+any other machine the home-manager one. `HOST_KIND=nixos just --set host rocinante build`
+builds the NixOS system from anywhere.
 
 ## Mutable Configs
 
@@ -140,7 +145,7 @@ Neovim/nushell/alacritty configs are symlinked from `config/` by the home-manage
 ├── flake.nix              # Flake entrypoint (every host named explicitly)
 ├── hosts/
 │   ├── behemoth/          # macOS host (nix-darwin)
-│   └── rocinante/         # x86_64 Linux host (standalone home-manager)
+│   └── rocinante/         # x86_64 Linux host: NixOS (default.nix), Arch until the re-image (arch.nix)
 ├── home/                  # home-manager modules
 │   ├── default.nix        # HM base, loaded on every host
 │   ├── core.nix           # Bundle: profile + shell tools every host gets
@@ -152,12 +157,12 @@ Neovim/nushell/alacritty configs are symlinked from `config/` by the home-manage
 │   ├── linux/             # Linux-only features (intune, wayvnc, edge, firefox)
 │   └── profiles/          # User-specific configs
 ├── modules/darwin/        # macOS system modules (base, containers, homebrew, yubikey-share)
-├── modules/nixos/         # NixOS system modules and the Hyprland desktop (no host yet)
+├── modules/nixos/         # NixOS system modules and the Hyprland desktop (rocinante)
 ├── overlays/              # nixpkgs overlays
 ├── packages/              # Local package definitions
 ├── config/                # Mutable configs (nvim, nushell, alacritty, karabiner, containers)
 ├── scripts/               # Helpers: yubikey
-├── tests/                 # Eval tests run by `nix flake check` (theme, imports, hostnames)
+├── tests/                 # Eval tests (theme, imports, hostnames) and rocinante's VM tests
 ├── justfile               # Command runner
 └── README.md
 ```
@@ -214,14 +219,17 @@ Importing a module enables it — there is no `enable` flag on ordinary modules.
 ### Linux (`home/linux/`)
 | Module | Description | Imported by |
 |--------|-------------|-------------|
-| `firefox.nix` | Firefox with privacy extensions (NUR) | linux |
+| `firefox.nix` | Firefox with privacy extensions (NUR) | linux, rocinante (NixOS) |
 | `intune.nix` | Microsoft Intune Portal + identity brokers (**options**) | linux |
-| `wayvnc.nix` | WayVNC server for Wayland remote access (**options**) | linux |
-| `edge.nix` | Microsoft Edge (x86_64) | rocinante |
-| `wayvnc-resolution.nix` | `cycle-resolution` and `set-resolution` scripts | rocinante |
-| `vhclient.nix` | VirtualHere USB client for `scripts/yubikey` | rocinante |
-| `desktop.nix` | Bundle of the desktop role modules in `home/linux/desktop/` | no host yet |
-| `theme.nix` | Home-manager side of the desktop theme (**options**) | no host yet |
+| `wayvnc.nix` | WayVNC server for Wayland remote access (**options**) | linux, rocinante (NixOS) |
+| `edge.nix` | Microsoft Edge (x86_64) | rocinante (Arch) |
+| `wayvnc-resolution.nix` | `cycle-resolution` and `set-resolution` scripts | rocinante (Arch) |
+| `vhclient.nix` | VirtualHere USB client for `scripts/yubikey` | rocinante (Arch) |
+| `desktop.nix` | Bundle of the desktop role modules in `home/linux/desktop/` | rocinante (NixOS) |
+| `theme.nix` | Home-manager side of the desktop theme (**options**) | desktop |
+
+The `linux` bundle is the Arch host's. The NixOS host imports its Linux modules one by one,
+because the bundle carries the Intune stack.
 
 ### Profiles (`home/profiles/`)
 | Module | Description | Imported by |
@@ -235,6 +243,14 @@ Importing a module enables it — there is no `enable` flag on ordinary modules.
 | `containers.nix` | One Compose project (`config/containers`) and LM Studio's server, via launchd | behemoth |
 | `homebrew.nix` | Homebrew integration via nix-homebrew (**options**) | behemoth |
 | `yubikey-share.nix` | VirtualHere server as an on-demand root daemon, for `just yubikey` | behemoth |
+
+### NixOS (`modules/nixos/`)
+| Module | Description | Imported by |
+|--------|-------------|-------------|
+| `base.nix` | User, key-only sshd, Tailscale, firewall, nix settings, daily auto-upgrade | rocinante |
+| `containers.nix` | Docker, rootful | rocinante |
+| `desktop-hyprland.nix` | Hyprland, greetd autologin into a locked session, PipeWire, fonts (**options**) | rocinante |
+| `desktop-theme.nix` | The host's theme, handed to home-manager (**options**) | desktop-hyprland |
 
 Modules marked **options** are the parameterized ones (CLAUDE.md lists them all). They declare settings under
 `modules.<category>.<name>` that hosts fill in. Everything else is a plain module.
@@ -274,7 +290,12 @@ just lint    # nixfmt --check + statix check + deadnix --fail + shellcheck + act
 ```
 
 `just lint` runs `scripts/lint`. CI runs the same script in a `lint` job, plus `nix flake check --no-build --all-systems`
-and a build of each host. The flake check runs three eval tests from `tests/`: the theme
+and a build of each host, rocinante's NixOS system included. The flake check runs three eval tests from `tests/`: the theme
 library, a test that every `.nix` file under `home/` and `modules/` is imported by a host,
 and a test that each host's `networking.hostName` matches its name in `flake.nix`.
+Two VM tests boot rocinante's NixOS pieces under KVM on x86_64 Linux:
+`checks.x86_64-linux.rocinante-desktop` (autologin, lock screen, headless output, wayvnc on
+loopback, sshd, Tailscale, Docker) runs in every CI run, and
+`checks.x86_64-linux.rocinante-unlock` (TPM2 unlock under a software TPM) runs from
+`.github/workflows/unlock.yaml` when the unlock files or `flake.lock` change.
 `statix.toml` disables `repeated_keys`.

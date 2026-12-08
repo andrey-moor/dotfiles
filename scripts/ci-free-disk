@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Free disk space on a GitHub-hosted Ubuntu runner before a large Nix build.
+# The rocinante NixOS jobs in .github/workflows run it. Not for a workstation:
+# it deletes system directories.
+#
+#   scripts/ci-free-disk
+#
+# It removes toolchains the Nix jobs never use and prints the free space
+# before and after, so the log shows what it gained.
+set -euo pipefail
+
+if [ "${GITHUB_ACTIONS:-}" != true ]; then
+  printf 'error: %s runs on a CI runner only\n' "$0" >&2
+  exit 1
+fi
+
+df -h /
+sudo rm -rf \
+  /usr/share/dotnet \
+  /usr/local/lib/android \
+  /opt/ghc \
+  /usr/local/.ghcup \
+  /opt/hostedtoolcache/CodeQL \
+  /usr/local/share/boost
+sudo docker image prune --all --force >/dev/null
+df -h /

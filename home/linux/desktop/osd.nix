@@ -1,8 +1,8 @@
 # home/linux/desktop/osd.nix -- swayosd, client only
 #
-# No libinput backend: it needs a privileged unit, and a VM has no backlight or
-# caps-lock LED worth showing. Volume and mute come from the key map calling
-# swayosd-client.
+# No libinput backend: it needs a privileged unit, and a desktop reached over
+# VNC has no backlight or caps-lock LED worth showing. Volume and mute come
+# from the key map calling swayosd-client.
 { config, pkgs, ... }:
 let
   t = config.modules.desktop.theme.data;

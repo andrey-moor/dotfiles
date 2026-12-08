@@ -3,18 +3,21 @@
 # cycle-resolution and set-resolution switch the monitor between its native
 # mode and a remote-friendly one. They call `hyprctl keyword monitor`, which
 # only a legacy hyprlang config accepts. Rocinante's Omarchy Hyprland has one.
-# The Lua config from modules/nixos/desktop-hyprland.nix rejects it.
+# The Lua config from modules/nixos/desktop-hyprland.nix rejects it, so the
+# NixOS host does not import this file. There wayvnc captures a headless
+# output, and a VNC client resizes that output itself. This file goes when the
+# Arch host goes.
 
 {
   lib,
-  config,
   pkgs,
   ...
 }:
 
 with lib;
 let
-  cfg = config.modules.linux.wayvnc;
+  # The physical monitor on the Arch install.
+  monitor = "HDMI-A-1";
 
   # Native 4K, and the remote-friendly mode `set-resolution remote` picks.
   nativeResolution = "3840x2160@60";
@@ -22,7 +25,7 @@ let
 
   # Resolution cycle script - rotates through options
   cycleResolution = pkgs.writeShellScriptBin "cycle-resolution" ''
-    MONITOR="${cfg.monitor}"
+    MONITOR="${monitor}"
     STATE_FILE="$HOME/.cache/resolution-index"
 
     # Resolution options to cycle through
@@ -48,7 +51,7 @@ let
 
   # Set specific resolution
   setResolution = pkgs.writeShellScriptBin "set-resolution" ''
-    MONITOR="${cfg.monitor}"
+    MONITOR="${monitor}"
     if [[ -z "$1" ]]; then
       echo "Usage: set-resolution <resolution>"
       echo "Examples:"
@@ -70,9 +73,6 @@ let
   '';
 in
 {
-  # The scripts read the monitor name from the wayvnc module.
-  imports = [ ./wayvnc.nix ];
-
   config = mkIf pkgs.stdenv.hostPlatform.isLinux {
     home.packages = [
       cycleResolution

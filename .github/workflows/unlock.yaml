@@ -1,0 +1,24 @@
+name: unlock
+
+# rocinante's TPM unlock test (tests/rocinante-unlock.nix). It runs on every
+# pull request and every push to main, with no path filter. A path-filtered
+# workflow reports nothing on the pull requests it skips, so it cannot be a
+# required check. The run takes a few minutes, and a filter would also have to
+# name every file the host's crypttab options come from (flake.nix,
+# hosts/rocinante/default.nix and the modules they import).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test-rocinante-unlock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      # The installer action opens /dev/kvm (its `kvm` input, on by default).
+      - name: KVM is usable
+        run: test -w /dev/kvm
+      - run: nix build .#checks.x86_64-linux.rocinante-unlock -L --fallback

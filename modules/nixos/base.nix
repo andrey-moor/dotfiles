@@ -1,19 +1,27 @@
 # modules/nixos/base.nix -- baseline every NixOS host in this flake gets
 #
-# Users, SSH, tailnet, firewall, nix settings, refresh-on-start. Desktop,
-# hypervisor and identity concerns live in the sibling modules.
+# Users, SSH, tailnet, firewall, nix settings, refresh-on-start. The desktop
+# lives in the sibling modules, the hardware and the disk in the host.
 
-{ config, pkgs, ... }:
+{
+  config,
+  pkgs,
+  user,
+  ...
+}:
 
 {
   # The one local account. home-manager's NixOS module reads and writes
   # `users.users.<name>`, so this entry is mandatory.
-  # Single-user VM behind LUKS + login: wheel gets passwordless sudo so the
-  # host (behemoth) can administer it over key-only SSH. Owner decision
-  # 2026-09-02 (P9 Task 4).
-  security.sudo.wheelNeedsPassword = false;
-
-  users.users.andreym = {
+  # sudo asks for this user's password, the NixOS default. The host sets the
+  # password (hashedPasswordFile). The password is not a boundary between
+  # this user and root. Any process running as this user can become root
+  # without it: through the docker group (rootful Docker,
+  # ./containers.nix), and as a trusted Nix user (nix.settings below). The
+  # sudo password only stops a person who does not know it at the keyboard
+  # or the lock screen. system.autoUpgrade below also runs as root whatever
+  # the GitHub main branch says.
+  users.users.${user} = {
     isNormalUser = true;
     uid = 1000;
     description = "Andrey Moor";
@@ -37,8 +45,8 @@
     # authentication.
     settings.KbdInteractiveAuthentication = false;
     # The module opens port 22 on every interface by default, which would make
-    # the firewall below, and each host's own NAT rule, decoration. Who can
-    # reach sshd is decided there, not here.
+    # the firewall below decoration. Who can reach sshd is decided there, not
+    # here.
     openFirewall = false;
     settings = {
       PasswordAuthentication = false;
@@ -72,7 +80,8 @@
 
   services.tailscale.enable = true;
 
-  # Default deny at the edge. sshd and wayvnc are reachable over the tailnet.
+  # Default deny at the edge. sshd is reachable over the tailnet. wayvnc
+  # listens on loopback only and is reached through an ssh tunnel.
   # A host opens port 22 on another interface only by declaring that itself.
   networking.firewall = {
     enable = true;
@@ -88,13 +97,13 @@
     ];
     trusted-users = [
       "root"
-      "andreym"
+      user
     ];
   };
 
   # Refresh-on-start instead of a scheduled keep-alive: `persistent` makes the
-  # timer fire on boot/resume when a run was missed, which is the whole point
-  # on a VM that is suspended more often than it is running.
+  # timer fire at boot when a run was missed, so a machine that was off at
+  # the scheduled time still upgrades.
   system.autoUpgrade = {
     enable = true;
     # Follows the hostname so every host upgrades to its own configuration.

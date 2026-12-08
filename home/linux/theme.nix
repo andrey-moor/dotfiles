@@ -2,8 +2,9 @@
 #
 # Role modules read modules.desktop.theme.data. catppuccin/nix is not
 # enabled: its ports read their palette through import-from-derivation,
-# which needs an aarch64-linux build and so breaks evaluation on behemoth
-# and in the x86_64 flake check. The palette here is the single source.
+# which needs a Linux build during evaluation and so breaks evaluation on
+# behemoth and in `nix flake check --all-systems`. The palette here is the
+# single source.
 {
   lib,
   config,

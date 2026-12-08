@@ -56,7 +56,7 @@
 --   SUPER + SHIFT + CTRL + G, SUPER + SHIFT + P, SUPER + SHIFT + S,
 --   SUPER + SHIFT + X, SUPER + SHIFT + ALT + X.
 --
--- Hardware this VM does not have:
+-- Hardware this desktop does not have:
 --   the four XF86MonBrightness binds and their two ALT precise variants, the
 --   three keyboard backlight binds, the three touchpad binds, XF86Eject,
 --   XF86PowerOff, SUPER + CTRL + Delete and SUPER + CTRL + ALT + Delete for
