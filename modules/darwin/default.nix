@@ -16,10 +16,12 @@ let
 in
 {
   config = {
-    # Note: Nix configuration is handled by Determinate Nix
-    # Set determinateNix.enable = true in host config. Its module turns
-    # nix-darwin's own Nix management off and owns /etc/nix/nix.custom.conf
+    # Determinate Nix owns /etc/nix/nix.conf on every Mac. Its module turns
+    # nix-darwin's own Nix management off and manages the custom settings file
+    # and determinate-nixd's config.json instead. A host that wants the native
+    # Linux builder sets determinateNix.determinateNixd.builder itself.
     # To add extra caches, use determinateNix.customSettings.substituters
+    determinateNix.enable = true;
 
     # Note: nixpkgs.config.allowUnfree is set in flake.nix mkPkgs
 

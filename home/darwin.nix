@@ -1,4 +1,6 @@
-# home/darwin.nix -- home-manager modules every Mac gets
+# home/darwin.nix -- home-manager modules every workstation Mac gets
+#
+# modules/darwin/workstation.nix imports it. A server Mac does not.
 
 {
   imports = [

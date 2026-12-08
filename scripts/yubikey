@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016  # the REMOTE_* strings expand on the far side
 # Lend the YubiKey plugged into this Mac to a Linux host over VirtualHere,
-# and take it back. Runs on behemoth. modules/darwin/yubikey-share.nix
-# declares the server, hosts/behemoth/README.md explains the setup.
+# and take it back. Runs on a Mac whose host imports
+# modules/darwin/yubikey-share.nix, which declares the server.
+# hosts/behemoth/README.md explains the setup.
 #
 #   scripts/yubikey to [host]      start the server, attach the key on host
 #   scripts/yubikey back [host]    release the key, stop the server
@@ -16,7 +17,7 @@ SERVICE=system/org.nixos.virtualhere-server
 PORT=7575
 
 usage() {
-  sed -n '3,12p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '3,13p' "$0" | sed 's/^# \{0,1\}//'
   exit 64
 }
 

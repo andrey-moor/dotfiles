@@ -19,9 +19,10 @@ let
   # 120 avoids a bottleneck at 60 fps.
   maxFps = 120;
 
-  # Wrap wayvnc with nixGL for GPU support on the Arch host. On NixOS nixGL
-  # is not configured, and config.lib.nixGL.wrap returns the package as is.
-  wayvncPkg = if cfg.gpu then config.lib.nixGL.wrap pkgs.wayvnc else pkgs.wayvnc;
+  # GPU features (H.264 hardware encoding) are on. Wrap wayvnc with nixGL for
+  # them on the Arch host. On NixOS nixGL is not configured, and
+  # config.lib.nixGL.wrap returns the package as is.
+  wayvncPkg = config.lib.nixGL.wrap pkgs.wayvnc;
 
   # Render the wayvnc config at service start so the password never
   # enters the nix store (the config file contains it in plaintext).
@@ -60,21 +61,9 @@ in
       default = null;
       description = "Output wayvnc captures, by its name in `hyprctl monitors`, passed as --output. Null lets wayvnc take the first output.";
     };
-
-    gpu = mkOption {
-      type = types.bool;
-      default = true;
-      description = "Enable GPU features (H.264 hardware encoding). Disable for VMs without DRM/DMA-BUF support.";
-    };
-
-    renderCursor = mkOption {
-      type = types.bool;
-      default = false;
-      description = "Enable overlay cursor rendering";
-    };
   };
 
-  config = mkIf pkgs.stdenv.hostPlatform.isLinux {
+  config = {
     home.packages = [
       wayvncPkg
     ];
@@ -108,8 +97,7 @@ in
         ExecStart =
           "${wayvncPkg}/bin/wayvnc"
           + optionalString (cfg.monitor != null) " --output=${cfg.monitor}"
-          + optionalString cfg.gpu " --gpu"
-          + optionalString cfg.renderCursor " --render-cursor"
+          + " --gpu"
           + " --max-fps=${toString maxFps}";
         # wayvnc exits 0 (clean) when its captured output is removed (e.g. monitor
         # powered off), so "on-failure" never restarts it. Use "always" so it

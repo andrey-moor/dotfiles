@@ -1,4 +1,7 @@
 # modules/darwin/homebrew.nix -- Homebrew integration via nix-homebrew
+#
+# Casks and formulae are declared with homebrew.casks and homebrew.brews in the
+# module that wants them: workstation.nix, containers.nix, yubikey-share.nix.
 
 {
   lib,
@@ -9,8 +12,6 @@
 
 with lib;
 let
-  cfg = config.modules.darwin.homebrew;
-
   # Every declared cask and formula must exist in the pinned taps. Upstream
   # renames them (tigervnc-viewer, google-cloud-sdk) and moves formulae to casks
   # (azure-cli, vercel-cli). Without this check such a change builds fine,
@@ -62,27 +63,6 @@ let
     };
 in
 {
-  options.modules.darwin.homebrew = {
-    casks = mkOption {
-      type = types.listOf types.str;
-      default = [ ];
-      description = "Homebrew casks to install";
-    };
-    brews = mkOption {
-      type = types.listOf types.str;
-      default = [ ];
-      description = "Homebrew formulae to install";
-    };
-    masApps = mkOption {
-      type = types.attrsOf types.int;
-      default = { };
-      description = "Mac App Store apps to install (name = id)";
-      example = {
-        "Screens 5" = 1663047912;
-      };
-    };
-  };
-
   config = {
     assertions =
       map (c: pinned "cask" c.name) config.homebrew.casks
@@ -144,15 +124,6 @@ in
       # The same reason holds for a hand-typed `brew install`. This sets
       # HOMEBREW_NO_AUTO_UPDATE for every shell.
       global.autoUpdate = false;
-
-      # GUI applications
-      inherit (cfg) casks;
-
-      # CLI tools not in nixpkgs or better via Homebrew
-      inherit (cfg) brews;
-
-      # Mac App Store apps
-      inherit (cfg) masApps;
     };
   };
 }

@@ -5,16 +5,12 @@
 # For YubiKey certificate auth in Edge, run: intune-nss-setup
 
 {
-  lib,
   pkgs,
   ...
 }:
 
-with lib;
 {
-  config = mkIf pkgs.stdenv.hostPlatform.isLinux {
-    home.packages = [
-      pkgs.microsoft-edge
-    ];
-  };
+  home.packages = [
+    pkgs.microsoft-edge
+  ];
 }

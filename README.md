@@ -18,28 +18,65 @@ name once, shares a `mkPkgs` helper (allowUnfree; overlays `./overlays`, a `pkgs
 overlay from nixpkgs master, and NUR) and passes `{ inherit inputs user dotfilesDir; }` as
 `specialArgs` / `extraSpecialArgs`.
 
-Modules are **not** auto-discovered. `home/{core,dev,darwin,linux}.nix` are bundles —
+Modules are **not** auto-discovered. `home/{base,core,dev,darwin,linux}.nix` are bundles —
 plain `imports` lists over the feature files in `home/{shell,dev,linux,profiles}/` — and
 each `hosts/<host>/default.nix` imports the bundles it wants plus any one-off feature
-files. Importing a module is what enables it.
+files. A Mac's host file imports a role instead: `modules/darwin/workstation.nix` or
+`modules/darwin/server.nix`, which carry the bundles. Importing a module is what enables it.
 
 ## Initial Setup (macOS)
 
-`hosts/behemoth/README.md` is the runbook for a new Mac. It covers the
+`docs/new-mac.md` is the runbook for a new Mac. It covers the
 bootstrap, and everything Nix cannot declare: manual apps, sign-ins and
-permission prompts. The short version:
+permission prompts. `hosts/<host>/README.md` lists what differs on one machine.
+The short version, for a host that is already in `flake.nix`:
 
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install
 nix run nixpkgs#git -- clone https://github.com/andrey-moor/dotfiles ~/Documents/dotfiles
 cd ~/Documents/dotfiles
-scripts/bootstrap behemoth
+scripts/bootstrap <host>
 ```
 
 `scripts/bootstrap` needs only Nix. It takes the host name because a new Mac
-is not called `behemoth` yet. The first switch sets the name and installs
+does not have that name yet. The first switch sets the name and installs
 Homebrew, nix-darwin and every package, `just` included. After that,
 `just switch` applies changes.
+
+## Adding a host
+
+A new workstation Mac, for example `newmac`, is three edits:
+
+1. `flake.nix`: `newmac = mkDarwin ./hosts/newmac;` in `darwinConfigurations`.
+2. `hosts/newmac/default.nix`, about 10 lines:
+   ```nix
+   {
+     imports = [
+       ../../modules/darwin/default.nix
+       ../../modules/darwin/workstation.nix
+     ];
+     networking.hostName = "newmac";
+     networking.computerName = "Newmac";
+   }
+   ```
+   `modules/darwin/workstation.nix` brings every cask, formula and home-manager
+   bundle the workstations share. Host roles such as `containers.nix` and
+   `yubikey-share.nix`, and the Linux builder's size, go in the host file, as
+   in `hosts/behemoth/default.nix`.
+3. `.github/workflows/ci.yaml`: one entry in the `build` job's matrix. Then add
+   its check, `build-newmac`, to the required checks in the branch protection.
+
+A headless server Mac is the same, with `modules/darwin/server.nix` in place of
+`workstation.nix`. It gets `home/base.nix`, no casks and no GUI apps.
+
+Two evaluation-only Macs in `tests/hosts/`, a workstation and a server, are
+built with `mkDarwin` like real hosts. `checks.<system>.fixtures` evaluates
+them on every CI run and fails if either stops being this cheap. They are not
+in `darwinConfigurations`, so `just` never offers them as a host.
+
+`hosts/newmac/README.md` is optional: only what differs from `docs/new-mac.md`.
+If needed, add an ssh alias in `home/shell/ssh.nix`, and a key and a rule in
+`.sops.yaml` if the host holds a secret.
 
 ## Common Commands
 
@@ -95,7 +132,7 @@ update themselves in between.
 ### Linux sources pinned by hand
 
 `just update` does not move these, and no updater watches them. Bump each by
-hand. The macOS list is in `hosts/behemoth/README.md`.
+hand. The macOS list is in `docs/new-mac.md`.
 
 | Source | Pinned in | How to bump |
 |---|---|---|
@@ -148,21 +185,23 @@ Neovim/nushell/alacritty configs are symlinked from `config/` by the home-manage
 │   └── rocinante/         # x86_64 Linux host: NixOS (default.nix), Arch until the re-image (arch.nix)
 ├── home/                  # home-manager modules
 │   ├── default.nix        # HM base, loaded on every host
-│   ├── core.nix           # Bundle: profile + shell tools every host gets
-│   ├── dev.nix            # Bundle: dev tooling every host gets
-│   ├── darwin.nix         # Bundle: macOS-only members
+│   ├── base.nix           # Bundle: profile + shell tools every host gets, a server too
+│   ├── core.nix           # Bundle: base + terminals, GPG/YubiKey, 1Password keys, VPN (workstations)
+│   ├── dev.nix            # Bundle: dev tooling every workstation gets
+│   ├── darwin.nix         # Bundle: macOS-only members (workstation Macs)
 │   ├── linux.nix          # Bundle: Linux-only members
 │   ├── shell/             # Shell tools (starship, tmux, bat, gpg, ssh, etc.)
 │   ├── dev/               # Dev tools (neovim, go, rust, jj, kubernetes, claude)
 │   ├── linux/             # Linux-only features (intune, wayvnc, edge, firefox)
 │   └── profiles/          # User-specific configs
-├── modules/darwin/        # macOS system modules (base, containers, homebrew, yubikey-share)
+├── modules/darwin/        # macOS system modules (base, workstation, server, containers, homebrew, yubikey-share)
 ├── modules/nixos/         # NixOS system modules and the Hyprland desktop (rocinante)
 ├── overlays/              # nixpkgs overlays
 ├── packages/              # Local package definitions
 ├── config/                # Mutable configs (nvim, nushell, alacritty, karabiner, containers)
 ├── scripts/               # Helpers: yubikey
-├── tests/                 # Eval tests (theme, imports, hostnames) and rocinante's VM tests
+├── tests/                 # Eval tests (theme, imports, hostnames, fixtures), the hosts/ fixtures, rocinante's VM tests
+├── docs/new-mac.md        # New-Mac runbook
 ├── justfile               # Command runner
 └── README.md
 ```
@@ -170,26 +209,28 @@ Neovim/nushell/alacritty configs are symlinked from `config/` by the home-manage
 ## Modules
 
 Importing a module enables it — there is no `enable` flag on ordinary modules. The
-"Imported by" column says which bundle carries it (`home/core.nix`, `home/dev.nix`,
-`home/darwin.nix`, `home/linux.nix`) or which host imports it directly.
+"Imported by" column says which bundle carries it (`home/base.nix`, `home/core.nix`,
+`home/dev.nix`, `home/darwin.nix`, `home/linux.nix`), which role imports it
+(`workstation` is `modules/darwin/workstation.nix`) or which host imports it directly.
+`core` imports `base`, so every host with `core` has both.
 
 ### Shell (`home/shell/`)
 | Module | Description | Imported by |
 |--------|-------------|-------------|
 | `alacritty.nix` | Alacritty terminal (config from `config/alacritty`) | core |
-| `atuin.nix` | Shell history sync/search | core |
-| `bat.nix` | Better cat (Catppuccin theme) | core |
-| `direnv.nix` | Directory-based environments | core |
+| `atuin.nix` | Shell history sync/search | base |
+| `bat.nix` | Better cat (Catppuccin theme) | base |
+| `direnv.nix` | Directory-based environments | base |
 | `ghostty.nix` | Ghostty terminal emulator | core |
-| `git.nix` | Git configuration + signing (**options**) | core |
+| `git.nix` | Git configuration (**options**: the identity) | base |
 | `gpg.nix` | GPG agent with Yubikey support | core |
-| `lazygit.nix` | Git TUI | core |
-| `nushell.nix` | Nu shell (config from `config/nushell`) | core |
-| `onepassword.nix` | 1Password SSH agent + commit signing | core |
+| `lazygit.nix` | Git TUI | base |
+| `nushell.nix` | Nu shell (config from `config/nushell`) | base |
+| `onepassword.nix` | 1Password SSH agent, the public keys, commit signing, per-org git identities | core |
 | `openvpn.nix` | OpenVPN client | core |
-| `ssh.nix` | SSH client config (GitHub, FIDO2 keys) | core |
-| `starship.nix` | Prompt with Nerd Font symbols | core |
-| `tmux.nix` | Terminal multiplexer (Catppuccin theme) | core |
+| `ssh.nix` | SSH client config (GitHub, FIDO2 keys) | base |
+| `starship.nix` | Prompt with Nerd Font symbols | base |
+| `tmux.nix` | Terminal multiplexer (Catppuccin theme) | base |
 | `karabiner.nix` | Karabiner-Elements key remapping (config from `config/karabiner`, through the store) | darwin |
 
 ### Dev (`home/dev/`)
@@ -209,10 +250,10 @@ Importing a module enables it — there is no `enable` flag on ordinary modules.
 | `rust.nix` | Rust toolchain via rustup + cargo tools | dev |
 | `terraform.nix` | Terraform infrastructure tools | dev |
 | `vscode.nix` | VS Code with extensions | dev |
-| `codex-gateway.nix` | Codex profiles for the LLM gateway (`codex --profile local`, ...) | behemoth |
-| `copilot.nix` | GitHub Copilot CLI | behemoth, rocinante |
-| `herdr.nix` | herdr, a terminal workspace manager for AI coding agents | behemoth |
-| `hunk.nix` | Review-first terminal diff viewer | behemoth, rocinante |
+| `codex-gateway.nix` | Codex profiles for the LLM gateway (`codex --profile local`, ...) | workstation |
+| `copilot.nix` | GitHub Copilot CLI | workstation, rocinante |
+| `herdr.nix` | herdr, a terminal workspace manager for AI coding agents | workstation |
+| `hunk.nix` | Review-first terminal diff viewer | workstation, rocinante |
 | `lmstudio.nix` | LM Studio desktop app for local LLMs | rocinante |
 | `python.nix` | Python development tools | rocinante |
 
@@ -234,14 +275,16 @@ because the bundle carries the Intune stack.
 ### Profiles (`home/profiles/`)
 | Module | Description | Imported by |
 |--------|-------------|-------------|
-| `andreym.nix` | Git/jj identity, signing via 1Password | core |
+| `andreym.nix` | Git/jj identity | base |
 
 ### Darwin (`modules/darwin/`)
 | Module | Description | Imported by |
 |--------|-------------|-------------|
-| `default.nix` | macOS base (user and login shell, defaults, state version, HM backup ext) | behemoth |
+| `default.nix` | macOS base (user and login shell, defaults, Determinate Nix, state version, HM backup ext) | every Mac host |
+| `workstation.nix` | What every workstation Mac shares: casks, formulae, the home-manager bundles, copyApps | behemoth, the `newmac` fixture |
+| `server.nix` | A headless Mac: no sleep, restart after power failure, sshd, `home/base.nix` only | the `server` fixture |
 | `containers.nix` | One Compose project (`config/containers`) and LM Studio's server, via launchd | behemoth |
-| `homebrew.nix` | Homebrew integration via nix-homebrew (**options**) | behemoth |
+| `homebrew.nix` | Homebrew integration via nix-homebrew, and the check against the pinned taps | workstation |
 | `yubikey-share.nix` | VirtualHere server as an on-demand root daemon, for `just yubikey` | behemoth |
 
 ### NixOS (`modules/nixos/`)
@@ -266,8 +309,8 @@ Modules marked **options** are the parameterized ones (CLAUDE.md lists them all)
    }
    ```
 
-2. Import it. Every host → add to a bundle (`home/core.nix`, `home/dev.nix`,
-   `home/darwin.nix`, `home/linux.nix`):
+2. Import it. Every host → add to a bundle (`home/base.nix` if a server needs it
+   too, else `home/core.nix`, `home/dev.nix`, `home/darwin.nix`, `home/linux.nix`):
    ```nix
    imports = [
      # ...
@@ -290,9 +333,10 @@ just lint    # nixfmt --check + statix check + deadnix --fail + shellcheck + act
 ```
 
 `just lint` runs `scripts/lint`. CI runs the same script in a `lint` job, plus `nix flake check --no-build --all-systems`
-and a build of each host, rocinante's NixOS system included. The flake check runs three eval tests from `tests/`: the theme
-library, a test that every `.nix` file under `home/` and `modules/` is imported by a host,
-and a test that each host's `networking.hostName` matches its name in `flake.nix`.
+and a build of each host from one matrix job, rocinante's NixOS system included. The flake check runs four eval tests from `tests/`: the theme
+library, a test that every `.nix` file under `home/` and `modules/` is imported by a host or a fixture,
+a test that each host's `networking.hostName` matches its name in `flake.nix`, and a test that
+the two fixture Macs in `tests/hosts/` evaluate and stay cheap (see "Adding a host").
 Two VM tests boot rocinante's NixOS pieces under KVM on x86_64 Linux:
 `checks.x86_64-linux.rocinante-desktop` (autologin, lock screen, headless output, wayvnc on
 loopback, sshd, Tailscale, Docker) runs in every CI run, and

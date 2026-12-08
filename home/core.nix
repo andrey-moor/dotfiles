@@ -1,24 +1,16 @@
-# home/core.nix -- home-manager modules every host gets
+# home/core.nix -- home-manager modules every workstation gets
 #
-# Enable matrix (2026-09-01): every host had every one of these on. Importing a feature file is what enables it.
+# The headless base plus the terminal configs, GPG with the YubiKey tools,
+# the 1Password SSH keys with commit signing, and the VPN client.
 
 {
   imports = [
-    ./profiles/andreym.nix
+    ./base.nix
 
     ./shell/alacritty.nix
-    ./shell/atuin.nix
-    ./shell/bat.nix
-    ./shell/direnv.nix
     ./shell/ghostty.nix
-    ./shell/git.nix
     ./shell/gpg.nix
-    ./shell/lazygit.nix
-    ./shell/nushell.nix
     ./shell/onepassword.nix
     ./shell/openvpn.nix
-    ./shell/ssh.nix
-    ./shell/starship.nix
-    ./shell/tmux.nix
   ];
 }

@@ -31,35 +31,14 @@ let
   '';
 in
 {
+  # The identity is set once, in home/profiles/andreym.nix. home/dev/jj.nix
+  # reads it too. Signing is set in home/shell/onepassword.nix.
   options.modules.shell.git = {
     userName = mkOption {
       type = types.str;
-      default = "Andrey M";
     };
     userEmail = mkOption {
       type = types.str;
-      default = "";
-    };
-    signingKey = mkOption {
-      type = types.str;
-      default = "";
-      description = "GPG key ID or SSH public key for signing commits and tags";
-    };
-    signingFormat = mkOption {
-      type = types.nullOr (
-        types.enum [
-          "openpgp"
-          "ssh"
-          "x509"
-        ]
-      );
-      default = null;
-      description = "Signing format (openpgp for GPG, ssh for 1Password/SSH keys)";
-    };
-    signer = mkOption {
-      type = types.nullOr types.str;
-      default = null;
-      description = "Path to signing program (e.g. /opt/1Password/op-ssh-sign)";
     };
   };
 
@@ -67,19 +46,6 @@ in
     programs.git = {
       enable = true;
       lfs.enable = true;
-
-      signing = mkIf (cfg.signingKey != "") (
-        {
-          key = cfg.signingKey;
-          signByDefault = true;
-        }
-        // optionalAttrs (cfg.signingFormat != null) {
-          format = cfg.signingFormat;
-        }
-        // optionalAttrs (cfg.signer != null) {
-          inherit (cfg) signer;
-        }
-      );
 
       settings = {
         user = {
@@ -92,7 +58,6 @@ in
         core.autocrlf = "input";
         diff.algorithm = "histogram";
         merge.conflictStyle = "diff3";
-        tag.gpgSign = cfg.signingKey != "";
         credential."https://dev.azure.com" = {
           useHttpPath = true;
           helper = toString gcm-azure;

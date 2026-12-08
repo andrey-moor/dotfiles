@@ -63,34 +63,41 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
       - run: nix flake check --no-build --all-systems
 
-  build-behemoth:
-    runs-on: macos-15
+  # One job per host. The job name, build-<host>, is the check name that
+  # branch protection requires. Because the name uses the matrix value, GitHub
+  # does not append the matrix values to it. A new host is one entry here plus
+  # its name in the required checks.
+  build:
+    name: build-${{ matrix.host }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: behemoth
+            runner: macos-15
+            attr: darwinConfigurations.behemoth.system
+          # rocinante while it still runs Arch. Delete this entry with the Arch host.
+          - host: rocinante
+            runner: ubuntu-latest
+            attr: homeConfigurations.rocinante.activationPackage
+          # rocinante's NixOS system, for after the re-image (hosts/rocinante/README.md).
+          # GitHub documents about 14 GB of disk for this runner, and the
+          # closure (kernel, firmware, the desktop, browsers, editors) may not
+          # fit, so it frees disk space first.
+          - host: rocinante-nixos
+            runner: ubuntu-latest
+            attr: nixosConfigurations.rocinante.config.system.build.toplevel
+            free-disk: true
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-      - run: nix build .#darwinConfigurations.behemoth.system --no-link --fallback
-
-  # rocinante while it still runs Arch. Delete this job with the Arch host.
-  build-rocinante:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-      - run: nix build .#homeConfigurations.rocinante.activationPackage --no-link --fallback
-
-  # rocinante's NixOS system, for after the re-image (hosts/rocinante/README.md).
-  build-rocinante-nixos:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      # GitHub documents about 14 GB of disk for this runner, and the closure
-      # (kernel, firmware, the desktop, browsers, editors) may not fit. The
-      # script removes toolchains Nix does not use and logs the free space
+      # The script removes toolchains Nix does not use and logs the free space
       # before and after.
       - name: Free disk space
+        if: matrix.free-disk
         run: scripts/ci-free-disk
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-      - run: nix build .#nixosConfigurations.rocinante.config.system.build.toplevel --no-link --fallback
+      - run: nix build ".#${{ matrix.attr }}" --no-link --fallback
 
   # Boots rocinante's desktop in a VM: autologin, lock, the headless output,
   # wayvnc on loopback (tests/rocinante-desktop.nix). The installer action

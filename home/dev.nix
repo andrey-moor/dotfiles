@@ -1,10 +1,10 @@
-# home/dev.nix -- dev tooling every host gets
+# home/dev.nix -- dev tooling every workstation gets
 #
-# Host-specific dev tools are imported by the host instead:
-#   codex-gateway  behemoth
-#   copilot        behemoth, rocinante
-#   herdr          behemoth
-#   hunk           behemoth, rocinante
+# Host-specific dev tools are imported by the host or its role instead:
+#   codex-gateway  workstation Macs (modules/darwin/workstation.nix)
+#   copilot        workstation Macs, rocinante
+#   herdr          workstation Macs
+#   hunk           workstation Macs, rocinante
 #   lmstudio       rocinante
 #   python         rocinante
 
