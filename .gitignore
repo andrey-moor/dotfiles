@@ -77,6 +77,9 @@ target/
 coverage/
 tmp/
 
+# scripts/vm-test writes it inside the test VM only, see flake.nix
+tests/hosts/vm-test.guest
+
 # never commit installer credentials
 scripts/archinstall-creds.json
 
