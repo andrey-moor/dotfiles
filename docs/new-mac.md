@@ -87,31 +87,39 @@ From then on, `just switch` applies changes. Only the owner runs it.
 
 ### Apps Homebrew cannot provide
 
-| App | Why manual | Where |
-|---|---|---|
-| Xcode | Installed as `Xcode-26.3.app`. | App Store (id 497799835) or developer.apple.com |
-| Google AI Edge Foresight | No Homebrew cask, not in the App Store. On trial as a meeting note-taker. It updates itself. | developers.google.com/edge/foresight. Copy `Foresight.app` to `/Applications`. |
+`scripts/doctor` reads the two tables below. Each row with an
+`/Applications/...app` cell is an app it expects, and a `*` stands for a
+version in the name.
+
+| App | Why manual | Where | Installed as |
+|---|---|---|---|
+| Xcode | Installed as `Xcode-26.3.app`. | App Store (id 497799835) or developer.apple.com | `/Applications/Xcode*.app` |
+| Google AI Edge Foresight | No Homebrew cask, not in the App Store. On trial as a meeting note-taker. It updates itself. | developers.google.com/edge/foresight. Copy `Foresight.app` to `/Applications`. | `/Applications/Foresight.app` |
 
 ### Mac App Store
 
-`modules/darwin/workstation.nix` does not set `masApps`, on purpose. The
-Homebrew `mas` integration was unreliable on Apple Silicon. Install these from
-the App Store, or with `nix run nixpkgs#mas -- install <id>`.
+`modules/darwin/workstation.nix` does not set `masApps`, on purpose. Once
+`masApps` lists one app, the pinned Homebrew uninstalls at each switch every
+App Store app that `mas list` shows and the list lacks. `mas list` sees only
+apps Spotlight has indexed. On behemoth on 2026-12-07 it confirmed the ids of
+6 of these 12 apps and of Xcode. Declaring all 13 needs every id confirmed
+first. Install these from the App Store, or with
+`nix run nixpkgs#mas -- install <id>`.
 
-| App | id |
-|---|---|
-| 1Password for Safari | 1569813296 |
-| Asobi | 6754204833 |
-| Craft Web Clipper | 6748613311 |
-| Instapaper | 288545208 |
-| Kagi for Safari | 1622835804 |
-| Numbers Creator Studio | 361304891 |
-| Obsidian Web Clipper | 6720708363 |
-| Okta Verify | 490179405 |
-| Raycast Companion | 6738274497 |
-| Screens 5 | 1663047912 |
-| Things 3 | 904280696 |
-| uBlock Origin Lite | 6745342698 |
+| App | id | Installed as |
+|---|---|---|
+| 1Password for Safari | 1569813296 | `/Applications/1Password for Safari.app` |
+| Asobi | 6754204833 | `/Applications/Asobi.app` |
+| Craft Web Clipper | 6748613311 | `/Applications/Craft Web Clipper.app` |
+| Instapaper | 288545208 | `/Applications/Instapaper.app` |
+| Kagi for Safari | 1622835804 | `/Applications/Kagi for Safari.app` |
+| Numbers Creator Studio | 361304891 | `/Applications/Numbers Creator Studio.app` |
+| Obsidian Web Clipper | 6720708363 | `/Applications/Obsidian Web Clipper.app` |
+| Okta Verify | 490179405 | `/Applications/Okta Verify.app` |
+| Raycast Companion | 6738274497 | `/Applications/Raycast Companion.app` |
+| Screens 5 | 1663047912 | `/Applications/Screens 5.app` |
+| Things 3 | 904280696 | `/Applications/Things3.app` |
+| uBlock Origin Lite | 6745342698 | `/Applications/uBlock Origin Lite.app` |
 
 ### Developer tools kept outside Nix
 

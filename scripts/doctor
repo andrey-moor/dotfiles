@@ -1,0 +1,559 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2016  # the $ in single quotes is Nix or jq code
+# Check this Mac against what the config and docs/new-mac.md promise, and
+# print what is left to do. `just doctor` runs it. It changes nothing.
+#
+#   scripts/doctor [host]
+#
+# host defaults to this machine's name (scripts/host). One line per check:
+#   ok    the check passes
+#   todo  a step only a person can do. The reason says where to do it
+#   fail  something the config should have produced and did not
+#   skip  the check does not apply to this host
+# The last line counts them. Exit 0 when nothing is todo or fail, else 1.
+#
+# What it checks comes from one evaluation of the host's configuration, so a
+# new cask, default or launchd agent is checked without editing this file.
+# The App Store and manual apps come from the tables in docs/new-mac.md.
+# It runs under macOS's own bash 3.2, never uses sudo and prints no secret:
+# for 1Password, the ssh agent and the age key it reads exit codes, counts
+# and file existence only.
+set -uo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/.." && pwd)
+
+usage() {
+  sed -n '6p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 64
+}
+
+[ $# -le 1 ] || usage
+
+if [ "$(uname)" != Darwin ]; then
+  printf 'doctor checks Macs only. This is %s, which is not supported yet.\n' "$(uname)"
+  exit 0
+fi
+
+host=$("$here/host" name "${1:-}") || exit 1
+kind=$("$here/host" kind "$host") || exit 1
+if [ "$kind" != darwin ]; then
+  printf 'doctor checks Macs only. %s is a %s host, which is not supported yet.\n' "$host" "$kind"
+  exit 0
+fi
+
+# The Mac that holds the sops admin age key. .sops.yaml says it lives on
+# behemoth only. No option in the config records it.
+admin_host=behemoth
+
+jq=/usr/bin/jq
+brew=/opt/homebrew/bin/brew
+uid=$(id -u)
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+n_ok=0 n_todo=0 n_fail=0 n_skip=0
+say() {
+  case "$1" in
+    ok) n_ok=$((n_ok + 1)) ;;
+    todo) n_todo=$((n_todo + 1)) ;;
+    fail) n_fail=$((n_fail + 1)) ;;
+    skip) n_skip=$((n_skip + 1)) ;;
+  esac
+  printf '%-4s  %s: %s\n' "$1" "$2" "$3"
+}
+
+# limit <seconds> <command...>: run a command that may hang, such as a CLI
+# that talks to an app, and stop it after that many seconds.
+limit() {
+  local secs=$1
+  shift
+  /usr/bin/perl -e 'alarm shift; exec @ARGV' "$secs" "$@"
+}
+
+# One evaluation gives everything the checks need. The scope table is
+# nix-darwin's own mapping from system.defaults to plist domains
+# (modules/system/defaults-write.nix). A value is checked in each domain
+# nix-darwin writes it to.
+expr='
+let
+  f = builtins.getFlake "git+file://${builtins.getEnv "ROOT"}";
+  system = f.darwinConfigurations.${builtins.getEnv "HOST_NAME"};
+  c = system.config;
+  inherit (f.inputs.nixpkgs) lib;
+  user = c.system.primaryUser;
+  account = c.users.users.${user};
+  hm = c.home-manager.users.${user};
+  set = lib.filterAttrs (_: v: v != null);
+  d = c.system.defaults;
+  domains = {
+    NSGlobalDomain = [ "NSGlobalDomain" ];
+    ".GlobalPreferences" = [ ".GlobalPreferences" ];
+    LaunchServices = [ "com.apple.LaunchServices" ];
+    menuExtraClock = [ "com.apple.menuextra.clock" ];
+    desktopservices = [ "com.apple.desktopservices" ];
+    dock = [ "com.apple.dock" ];
+    finder = [ "com.apple.finder" ];
+    hitoolbox = [ "com.apple.HIToolbox" ];
+    iCal = [ "com.apple.iCal" ];
+    magicmouse = [ "com.apple.AppleMultitouchMouse" "com.apple.driver.AppleMultitouchMouse.mouse" ];
+    screencapture = [ "com.apple.screencapture" ];
+    screensaver = [ "com.apple.screensaver" ];
+    spaces = [ "com.apple.spaces" ];
+    trackpad = [ "com.apple.AppleMultitouchTrackpad" "com.apple.driver.AppleBluetoothMultitouch.trackpad" ];
+    universalaccess = [ "com.apple.universalaccess" ];
+    ActivityMonitor = [ "com.apple.ActivityMonitor" ];
+    WindowManager = [ "com.apple.WindowManager" ];
+    controlcenter = [ "${account.home}/Library/Preferences/ByHost/com.apple.controlcenter" ];
+    loginwindow = [ "/Library/Preferences/com.apple.loginwindow" ];
+    smb = [ "/Library/Preferences/SystemConfiguration/com.apple.smb.server" ];
+    SoftwareUpdate = [ "/Library/Preferences/com.apple.SoftwareUpdate" ];
+  };
+  values = domain: attrs: lib.mapAttrsToList (key: value: { inherit domain key value; }) (set attrs);
+  scope = name: attrs: lib.concatMap (domain: values domain attrs) domains.${name};
+  known = builtins.attrNames domains;
+  custom = kind: lib.concatLists (lib.mapAttrsToList (domain: attrs: values domain attrs) d.${kind});
+  # Root writes CustomSystemPreferences. Only a full path is readable here.
+  customSystem = builtins.filter (v: lib.hasPrefix "/" v.domain) (custom "CustomSystemPreferences");
+  named = scopes: lib.mapAttrsToList (_: v: v.serviceConfig.Label) scopes;
+  # A scope of removed options (alf) throws when read, and counts as unset.
+  isSet = v: let r = builtins.tryEval (builtins.isAttrs v && set v != { }); in r.success && r.value;
+  others = lib.filterAttrs (n: v: !(builtins.elem n known) && n != "CustomUserPreferences" && n != "CustomSystemPreferences" && isSet v) d;
+in
+{
+  toplevel = system.config.system.build.toplevel.outPath;
+  hostName = c.networking.hostName;
+  computerName = c.networking.computerName;
+  inherit user;
+  inherit (account) home;
+  shell = if builtins.isString account.shell then account.shell else "/run/current-system/sw${account.shell.shellPath}";
+  homebrew = c.homebrew.enable;
+  casks = map (x: x.name) c.homebrew.casks;
+  brews = map (x: x.name) c.homebrew.brews;
+  masApps = c.homebrew.masApps;
+  fonts = map (p: builtins.unsafeDiscardStringContext (baseNameOf "${p}")) c.fonts.packages;
+  defaults =
+    lib.concatLists (map (n: scope n (if n == "dock" then builtins.removeAttrs d.dock [ "expose-group-by-app" ] else d.${n})) known)
+    ++ custom "CustomUserPreferences"
+    ++ customSystem;
+  unchecked = builtins.attrNames others;
+  agents = named c.launchd.user.agents ++ map (a: a.config.Label) (builtins.filter (a: a.enable) (builtins.attrValues hm.launchd.agents));
+  daemons = named c.launchd.daemons;
+  builder = c.determinateNix.determinateNixd.builder.state or null;
+  sshd = c.services.openssh.enable;
+  authorizedKeys = account.openssh.authorizedKeys.keys != [ ];
+  dotfilesDir = system._module.specialArgs.dotfilesDir;
+  homeFiles = map (x: x.target) (builtins.filter (x: x.enable) (builtins.attrValues hm.home.file));
+  ageKey = hm.home.sessionVariables.SOPS_AGE_KEY_FILE or null;
+}'
+
+if ! ROOT="$root" HOST_NAME="$host" nix eval --json --impure --option warn-dirty false \
+  --expr "$expr" > "$tmp/config.json"; then
+  say fail config "the configuration of $host does not evaluate"
+  exit 1
+fi
+
+cfg() { "$jq" -r "$1" "$tmp/config.json"; }
+# cfg_has <list filter> <value>: the list holds the value
+cfg_has() { [ "$("$jq" -r --arg x "$2" "$1 | any(.[]; . == \$x)" "$tmp/config.json")" = true ]; }
+user=$(cfg .user)
+home=$(cfg .home)
+
+# --- the system ---------------------------------------------------------------
+
+want=$(cfg .toplevel)
+have=$(readlink /run/current-system 2>/dev/null || true)
+if [ "$have" = "$want" ]; then
+  say ok system "the running system is this checkout's build of $host"
+else
+  say fail system "the running system is not this checkout's build of $host. Run: just switch"
+fi
+
+name=$(scutil --get LocalHostName 2>/dev/null || true)
+if [ "$name" = "$(cfg .hostName)" ]; then
+  say ok hostname "the local host name is $name"
+else
+  say fail hostname "the local host name is ${name:-unset}, the config says $(cfg .hostName). Run: just switch"
+fi
+want=$(cfg '.computerName // empty')
+if [ -n "$want" ]; then
+  name=$(scutil --get ComputerName 2>/dev/null || true)
+  if [ "$name" = "$want" ]; then
+    say ok computer-name "the computer name is $name"
+  else
+    say fail computer-name "the computer name is ${name:-unset}, the config says $want"
+  fi
+fi
+
+want=$(cfg .shell)
+have=$(dscl . -read "/Users/$user" UserShell 2>/dev/null | sed 's/^UserShell: //')
+if [ "$have" = "$want" ]; then
+  say ok login-shell "$user logs in to $want"
+else
+  say fail login-shell "$user logs in to ${have:-unknown}, the config says $want. Log out and in after the first switch"
+fi
+
+# --- Homebrew -----------------------------------------------------------------
+
+if [ "$(cfg .homebrew)" != true ]; then
+  say skip homebrew "the host declares no Homebrew"
+elif [ ! -x "$brew" ]; then
+  say fail homebrew "$brew is missing. The first switch installs it"
+else
+  cfg '.casks[]' | sed 's|.*/||' | sort > "$tmp/casks.want"
+  "$brew" list --cask -1 2>/dev/null | sort > "$tmp/casks.have"
+  missing=$(comm -23 "$tmp/casks.want" "$tmp/casks.have" | tr '\n' ' ')
+  extra=$(comm -13 "$tmp/casks.want" "$tmp/casks.have" | tr '\n' ' ')
+  if [ -z "$missing$extra" ]; then
+    say ok casks "the $(wc -l < "$tmp/casks.want" | tr -d ' ') declared casks are installed and no other"
+  else
+    [ -z "$missing" ] || say fail casks "declared, not installed: ${missing% }. Run: just switch"
+    [ -z "$extra" ] || say fail casks "installed, not declared, the next switch removes them: ${extra% }"
+  fi
+
+  cfg '.brews[]' | sed 's|.*/||' | sort > "$tmp/brews.want"
+  "$brew" list --formula -1 2>/dev/null | sort > "$tmp/brews.have"
+  "$brew" leaves 2>/dev/null | sed 's|.*/||' | sort > "$tmp/brews.leaves"
+  missing=$(comm -23 "$tmp/brews.want" "$tmp/brews.have" | tr '\n' ' ')
+  extra=$(comm -13 "$tmp/brews.want" "$tmp/brews.leaves" | tr '\n' ' ')
+  if [ -z "$missing$extra" ]; then
+    say ok formulae "the $(wc -l < "$tmp/brews.want" | tr -d ' ') declared formulae are installed and no other"
+  else
+    [ -z "$missing" ] || say fail formulae "declared, not installed: ${missing% }. Run: just switch"
+    [ -z "$extra" ] || say fail formulae "installed, not declared, the next switch removes them: ${extra% }"
+  fi
+fi
+
+# --- apps installed by hand ---------------------------------------------------
+
+# Every table row in docs/new-mac.md with a cell like `/Applications/X.app`
+# is an app installed by hand. The first cell is its name. A * in the path
+# matches a version in the name, as in Xcode-26.3.app.
+grep -E '^\|.*`/Applications/[^`]*\.app`' "$root/docs/new-mac.md" 2>/dev/null |
+  while IFS= read -r row; do
+    app=$(printf '%s' "$row" | sed 's/^| *\([^|]*[^ |]\) *|.*/\1/')
+    path=$(printf '%s' "$row" | sed 's/.*`\(\/Applications\/[^`]*\.app\)`.*/\1/')
+    printf '%s\t%s\n' "$app" "$path"
+  done > "$tmp/manual-apps"
+if [ ! -s "$tmp/manual-apps" ]; then
+  say fail manual-apps "found no app table rows in docs/new-mac.md"
+fi
+while IFS=$'\t' read -r app path; do
+  found=
+  case "$path" in
+    *'*'*)
+      for p in $path; do [ -d "$p" ] && found=1; done
+      ;;
+    *) [ -d "$path" ] && found=1 ;;
+  esac
+  if [ -n "$found" ]; then
+    say ok "app $app" "installed"
+  else
+    say todo "app $app" "not installed. Install it as docs/new-mac.md, Manual installs, says"
+  fi
+done < "$tmp/manual-apps"
+
+if [ "$(cfg '.masApps | length')" != 0 ]; then
+  cfg '.masApps | to_entries[] | "\(.key)\t\(.value)"' > "$tmp/mas"
+  while IFS=$'\t' read -r app id; do
+    if mdfind "kMDItemAppStoreAdamID == $id" 2>/dev/null | grep -q .; then
+      say ok "app $app" "installed from the App Store"
+    else
+      say todo "app $app" "not found. Sign in to the App Store, then run: just switch"
+    fi
+  done < "$tmp/mas"
+fi
+
+# --- fonts --------------------------------------------------------------------
+
+if [ "$(cfg '.fonts | length')" = 0 ]; then
+  say skip fonts "the host declares no fonts"
+else
+  for font in $(cfg '.fonts[]'); do
+    if [ -d "/Library/Fonts/Nix Fonts/$font" ]; then
+      say ok font "${font#*-} is in /Library/Fonts/Nix Fonts"
+    else
+      say fail font "${font#*-} is not in /Library/Fonts/Nix Fonts. Run: just switch"
+    fi
+  done
+fi
+
+# --- system.defaults ----------------------------------------------------------
+
+# Compare each declared value with what macOS has. A dictionary passes when it
+# holds every declared key with the declared value, because macOS adds its own
+# keys (the Dock adds labels and bookmarks to each tile). true and 1 are equal,
+# as they are to macOS.
+compare='
+def norm: walk(if type == "boolean" then (if . then 1 else 0 end) else . end);
+def sub($a; $b):
+  if ($a | type) == "object" then
+    (($b | type) == "object") and ([$a | keys[] as $k | sub($a[$k]; $b[$k])] | all)
+  elif ($a | type) == "array" then
+    (($b | type) == "array") and (($a | length) == ($b | length))
+      and ([range(0; $a | length) as $i | sub($a[$i]; $b[$i])] | all)
+  else $a == $b end;
+sub($want | norm; $have | norm)'
+
+# export_domain <domain>: the domain as JSON in a file, its path on stdout.
+# plutil cannot put data or dates into JSON, so they become strings first.
+export_domain() {
+  local file
+  file="$tmp/domain-$(printf '%s' "$1" | tr -c 'A-Za-z0-9.' '_').json"
+  if [ ! -e "$file" ]; then
+    { defaults export "$1" - 2>/dev/null || true; } |
+      sed -e 's|<data>[^<]*</data>|<string>data</string>|g' \
+        -e '/<data>/,/<\/data>/c\
+<string>data</string>' \
+        -e 's|<date>[^<]*</date>|<string>date</string>|g' |
+      plutil -convert json -o - - > "$file" 2>/dev/null || printf '{}' > "$file"
+  fi
+  printf '%s\n' "$file"
+}
+
+cfg '.defaults[] | [.domain, .key, (.value | tojson)] | @tsv' > "$tmp/defaults"
+total=0
+bad=0
+while IFS=$'\t' read -r domain key value; do
+  total=$((total + 1))
+  file=$(export_domain "$domain")
+  if [ "$("$jq" --arg k "$key" --argjson want "$value" '.[$k] as $have | '"$compare" "$file" 2>/dev/null)" != true ]; then
+    bad=$((bad + 1))
+    have=$("$jq" -c --arg k "$key" '.[$k]' "$file" 2>/dev/null | cut -c1-60)
+    if [ "${#value}" -le 60 ]; then
+      say fail "defaults $domain" "$key is ${have:-unset}, the config says $value. Run: just switch"
+    else
+      say fail "defaults $domain" "$key differs from the config. Run: just switch"
+    fi
+  fi
+done < "$tmp/defaults"
+if [ "$total" = 0 ]; then
+  say skip defaults "the host declares no system.defaults"
+elif [ "$bad" = 0 ]; then
+  say ok defaults "all $total declared values match"
+fi
+for scope in $(cfg '.unchecked[]'); do
+  say skip "defaults $scope" "doctor does not know which domain nix-darwin writes it to"
+done
+
+# --- launchd ------------------------------------------------------------------
+
+for label in $(cfg '.agents[]'); do
+  if launchctl print "gui/$uid/$label" > /dev/null 2>&1; then
+    say ok "agent $label" "loaded"
+  else
+    say fail "agent $label" "not loaded. Log out and in, or run: just switch"
+  fi
+done
+for label in $(cfg '.daemons[]'); do
+  if launchctl print "system/$label" > /dev/null 2>&1; then
+    say ok "daemon $label" "loaded"
+  else
+    say fail "daemon $label" "not loaded. Run: just switch"
+  fi
+done
+
+# modules/darwin/containers.nix installs Rosetta for OrbStack's amd64 images.
+if cfg_has '.casks | map(sub(".*/"; ""))' orbstack; then
+  if /usr/bin/arch -x86_64 /usr/bin/true 2> /dev/null; then
+    say ok rosetta "x86_64 code runs"
+  else
+    say fail rosetta "not installed. Run: just switch"
+  fi
+fi
+
+# --- Nix ----------------------------------------------------------------------
+
+if [ "$(cfg '.builder // empty')" = enabled ]; then
+  if limit 15 determinate-nixd version 2>/dev/null | grep -q native-linux-builder; then
+    say ok linux-builder "determinate-nixd lists the native Linux builder"
+  else
+    say todo linux-builder "not enabled for this account. Run: determinate-nixd login"
+  fi
+else
+  say skip linux-builder "the host declares no Linux builder"
+fi
+
+# --- Remote Login -------------------------------------------------------------
+
+case "$(cfg '.sshd')" in
+  true)
+    if launchctl print system/com.openssh.sshd > /dev/null 2>&1; then
+      say ok remote-login "sshd is loaded"
+    else
+      say fail remote-login "sshd is not loaded. Run: just switch"
+    fi
+    if [ "$(cfg .authorizedKeys)" = true ]; then
+      if [ -s "/etc/ssh/nix_authorized_keys.d/$user" ]; then
+        say ok authorized-keys "/etc/ssh/nix_authorized_keys.d/$user exists"
+      else
+        say fail authorized-keys "/etc/ssh/nix_authorized_keys.d/$user is missing. Run: just switch"
+      fi
+    fi
+    ;;
+  false)
+    if launchctl print system/com.openssh.sshd > /dev/null 2>&1; then
+      say fail remote-login "sshd is loaded, the config turns it off. Run: just switch"
+    else
+      say ok remote-login "off, as the config says"
+    fi
+    ;;
+  *) say skip remote-login "the config leaves Remote Login to macOS" ;;
+esac
+
+# --- the checkout and home-manager's files ------------------------------------
+
+dotfiles=$(cfg .dotfilesDir)
+if [ -e "$dotfiles/.git" ]; then
+  say ok checkout "$dotfiles is a git checkout"
+else
+  say fail checkout "$dotfiles is not a git checkout. Clone the repo there, docs/new-mac.md step 3"
+fi
+[ "$root" = "$dotfiles" ] ||
+  say skip checkout "doctor runs from $root, not from $dotfiles. The home links point at $dotfiles"
+
+cfg '.homeFiles[]' > "$tmp/home-files"
+missing=
+count=0
+while IFS= read -r target; do
+  count=$((count + 1))
+  [ -e "$home/$target" ] || missing="$missing $target"
+done < "$tmp/home-files"
+if [ -z "$missing" ]; then
+  say ok home-files "the $count files home-manager links resolve"
+else
+  say fail home-files "these links do not resolve:$missing. Check the checkout, then run: just switch"
+fi
+
+# --- signing, keys and sign-ins -----------------------------------------------
+
+key_file=$(cfg '.ageKey // empty')
+if [ "$host" != "$admin_host" ]; then
+  say skip age-key "the sops admin key lives on $admin_host only"
+elif [ -z "$key_file" ]; then
+  say fail age-key "the config does not set SOPS_AGE_KEY_FILE"
+elif [ -f "$key_file" ]; then
+  say ok age-key "the sops admin key file exists"
+else
+  say todo age-key "missing. Restore it from 1Password, docs/new-mac.md step 8"
+fi
+
+if cfg_has '.casks | map(sub(".*/"; ""))' 1password; then
+  if ! command -v op > /dev/null; then
+    say fail 1password-cli "op is not on PATH. Run: just switch"
+  elif [ "$(limit 15 op account list --format=json < /dev/null 2>/dev/null | "$jq" 'length' 2>/dev/null)" -ge 1 ] 2>/dev/null; then
+    say ok 1password-cli "op sees the 1Password app's account"
+  else
+    say todo 1password-cli "op sees no account. 1Password, Settings, Developer: turn on Integrate with 1Password CLI"
+  fi
+
+  sock="$home/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
+  if [ ! -S "$sock" ]; then
+    say todo ssh-agent "no 1Password agent socket. 1Password, Settings, Developer: turn on Use the SSH agent"
+  else
+    SSH_AUTH_SOCK="$sock" limit 10 ssh-add -l > /dev/null 2>&1
+    case $? in
+      0) say ok ssh-agent "the 1Password agent offers keys" ;;
+      1) say todo ssh-agent "the 1Password agent offers no key. Unlock 1Password" ;;
+      *) say todo ssh-agent "the 1Password agent does not answer. Open and unlock 1Password" ;;
+    esac
+  fi
+fi
+
+if [ "$(git config --global --get gpg.format 2>/dev/null)" = ssh ] &&
+  [ "$(git config --global --get commit.gpgsign 2>/dev/null)" = true ] &&
+  [ -n "$(git config --global --get user.signingkey 2>/dev/null)" ]; then
+  signer=$(git config --global --get gpg.ssh.program 2>/dev/null || true)
+  if [ -z "$signer" ] || [ -x "$signer" ]; then
+    say ok git-signing "commits are signed with an ssh key"
+  else
+    say fail git-signing "the signing program $signer is missing"
+  fi
+else
+  say fail git-signing "git does not sign commits with an ssh key. Run: just switch"
+fi
+
+if cfg_has '.casks | map(sub(".*/"; ""))' tailscale-app; then
+  state=$(limit 10 /Applications/Tailscale.app/Contents/MacOS/Tailscale status --json 2>/dev/null |
+    "$jq" -r '.BackendState' 2>/dev/null)
+  if [ "$state" = Running ]; then
+    say ok tailscale "connected"
+  else
+    say todo tailscale "not connected (${state:-no answer}). Open Tailscale from the menu bar and sign in"
+  fi
+fi
+
+if command -v gh > /dev/null; then
+  if limit 15 gh auth status > /dev/null 2>&1; then
+    say ok github-cli "signed in"
+  else
+    say todo github-cli "not signed in. Run: gh auth login"
+  fi
+fi
+
+if command -v atuin > /dev/null; then
+  if [ -e "$home/.local/share/atuin/session" ]; then
+    say ok atuin "signed in to sync"
+  else
+    say todo atuin "not signed in to sync. Run: atuin login, then atuin sync"
+  fi
+fi
+
+# --- permissions --------------------------------------------------------------
+
+# System extensions, by the cask that brings them. systemextensionsctl needs
+# no sudo.
+systemextensionsctl list > "$tmp/extensions" 2>/dev/null || true
+extension() {
+  local cask=$1 bundle=$2 app=$3 where=$4
+  cfg_has '.casks | map(sub(".*/"; ""))' "$cask" || return 0
+  if grep -F "$bundle" "$tmp/extensions" | grep -q 'activated enabled'; then
+    say ok "extension $app" "allowed"
+  else
+    say todo "extension $app" "not allowed. Open $app once, then System Settings, General, Login Items & Extensions, $where: allow it"
+  fi
+}
+extension tailscale-app io.tailscale.ipn.macsys.network-extension Tailscale "Network Extensions"
+extension little-snitch at.obdev.littlesnitch.networkextension "Little Snitch" "Network Extensions"
+extension karabiner-elements org.pqrs.Karabiner-DriverKit-VirtualHIDDevice Karabiner-Elements "Driver Extensions"
+extension obs com.obsproject.obs-studio.mac-camera-extension OBS "Camera Extensions"
+extension imaging-edge com.sony.imagingedge.iew.CameraExt "Imaging Edge Webcam" "Camera Extensions"
+
+# Privacy permissions live in two TCC databases. A terminal can read them only
+# with Full Disk Access. Without it, each check is a todo to confirm by hand.
+# tcc <db> <service> <client> <cask> <app> <pane> <why>
+tcc() {
+  local db=$1 service=$2 client=$3 cask=$4 app=$5 pane=$6 why=$7 value
+  cfg_has '.casks | map(sub(".*/"; ""))' "$cask" || return 0
+  if ! value=$(sqlite3 -readonly "file:$db?mode=ro" \
+    "select auth_value from access where service = '$service' and client = '$client'" 2>/dev/null); then
+    say todo "permission $pane" "this terminal cannot read the permission list. Confirm by hand: System Settings, Privacy & Security, $pane: $app is on ($why)"
+  elif [ "$value" = 2 ]; then
+    say ok "permission $pane" "$app is allowed"
+  else
+    say todo "permission $pane" "System Settings, Privacy & Security, $pane: turn on $app ($why)"
+  fi
+}
+tcc "$home/Library/Application Support/com.apple.TCC/TCC.db" kTCCServiceSystemPolicyAppBundles \
+  com.mitchellh.ghostty ghostty Ghostty "App Management" "needed by just switch to update apps"
+tcc "/Library/Application Support/com.apple.TCC/TCC.db" kTCCServiceListenEvent \
+  org.pqrs.Karabiner-Core-Service karabiner-elements "Karabiner-Core-Service" "Input Monitoring" "key remapping"
+
+# --- the end ------------------------------------------------------------------
+
+if [ "$(cfg .homebrew)" = true ]; then
+  cat << 'EOF'
+
+Not checked, do these by hand once (docs/new-mac.md, Sign-ins):
+  - Claude Code: claude, then /login
+  - Codex: codex login
+  - Google Cloud and Azure: gcloud auth login, az login
+  - the accounts inside Raycast, Obsidian, Craft, Fantastical, Granola,
+    Things, Parallels, Little Snitch, Mullvad and ChatGPT
+  - Raycast and Little Snitch settings from their export files
+EOF
+fi
+
+printf '\n%d ok, %d todo, %d fail, %d skip\n' "$n_ok" "$n_todo" "$n_fail" "$n_skip"
+[ "$n_todo" = 0 ] && [ "$n_fail" = 0 ]
