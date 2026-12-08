@@ -100,6 +100,75 @@ in `README.md` describes both.
 
 From then on, `just switch` applies changes. Only the owner runs it.
 
+## Test it in a VM
+
+`scripts/vm-test run` (`just vm-test`) walks steps 2 to 4 and step 9 on a
+blank Mac in a VM on behemoth, then judges the result. The Mac is the fixture
+`tests/hosts/vm-test.nix`: a workstation Mac without Parallels and Mullvad,
+with the image's account `admin`. The file says why each part is in or out.
+The run uses the working tree as it is, uncommitted changes included.
+
+What a pass proves: on a Mac with no Command Line Tools and no Nix, the
+installer, the bootstrap and the first switch finish without a person. After
+a new login the shell, host name, casks, formulae, fonts, defaults, launchd
+agents and home-manager links are what the config says.
+
+What it cannot prove:
+
+- App Store apps. A VM has no Apple ID, so the app tables stay `todo`.
+- Sign-ins, extension approvals and privacy permissions. Doctor lists them
+  as `todo`, and the VM cannot clear them.
+- Touch ID, FileVault and real hardware such as displays, cameras and
+  keyboards.
+- Gatekeeper prompts. The vendor's image turns Gatekeeper off.
+- Setup Assistant (step 1). The image was set up by the vendor, with
+  auto-login on.
+- Steps 5 to 8, which all need a person or a secret.
+
+### How to run it
+
+```bash
+scripts/vm-test status        # guests, memory, disk, image, leftovers
+scripts/vm-test run           # one run, the VM is deleted afterwards
+scripts/vm-test run --keep    # leave the VM up to look around over ssh
+scripts/vm-test clean         # delete VMs left by --keep or a crash
+DRY_RUN=1 scripts/vm-test run # print the commands only
+```
+
+It refuses to start while two macOS guests already run (Apple's licence
+allows two), with less than 16 GB of memory available, or with less disk
+free than it needs (60 GB, 95 GB before the first image pull). It stops and
+deletes only VMs named `dotfiles-vmtest-*`, and keeps the image and the base
+VM `dotfiles-vmbase`. The first run builds that base VM with Packer: the
+vendor's image with a 120 GB disk.
+
+Only the copied tree crosses into the VM: the files git tracks and the
+untracked files `.gitignore` allows, without `.git`. The run refuses when
+`secrets/` holds a file without sops metadata or any file holds an age
+secret key. The VM gets no shared folder, no clipboard and no key or agent
+from this Mac. The ssh connection reads no ssh config and keeps its host key
+in the run's own folder.
+
+### What it costs
+
+Estimates until a real run measures them:
+
+| Resource | Amount | Basis |
+|---|---|---|
+| Memory | 8 GB for the VM | The vendor's image default |
+| Disk | About 35 GB for the cached image, plus 35 to 50 GB per run while the VM exists | 24 GB compressed download. On behemoth the system closure is 9.4 GB, `/opt/homebrew` 3.4 GB and the cask apps 11 GB |
+| Time, first run | 70 to 130 minutes, mostly downloads | The image pull, the base build and one run |
+| Time, later runs | 25 to 60 minutes | One run |
+
+### Results
+
+Each run writes `~/Library/Logs/dotfiles-vm-test/<date-time>/`: one log per
+phase, `phases.tsv` with the times, `doctor.txt`, `manifest.txt` (every file
+copied in), the guest's installer log and `verdict.txt`. The run ends with a
+table of phase times and PASS or FAIL. A pass means every phase finished,
+doctor reports no `fail`, and its `todo` list is exactly the list in
+`scripts/vm-test` (`VM_TODOS`) plus one line per app in the app tables below.
+
 ## Manual installs
 
 ### Apps Homebrew cannot provide

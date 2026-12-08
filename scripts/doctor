@@ -146,6 +146,9 @@ in
   dotfilesDir = system._module.specialArgs.dotfilesDir;
   homeFiles = map (x: x.target) (builtins.filter (x: x.enable) (builtins.attrValues hm.home.file));
   ageKey = hm.home.sessionVariables.SOPS_AGE_KEY_FILE or null;
+  gitSigning = hm.programs.git.signing.signByDefault == true && hm.programs.git.signing.format == "ssh";
+  gh = builtins.elem "gh" (map lib.getName hm.home.packages);
+  atuin = hm.programs.atuin.enable;
 }'
 
 if ! ROOT="$root" HOST_NAME="$host" nix eval --json --impure --option warn-dirty false \
@@ -468,7 +471,9 @@ if cfg_has '.casks | map(sub(".*/"; ""))' 1password; then
   fi
 fi
 
-if [ "$(git config --global --get gpg.format 2>/dev/null)" = ssh ] &&
+if [ "$(cfg .gitSigning)" != true ]; then
+  say skip git-signing "the config does not sign commits with an ssh key"
+elif [ "$(git config --global --get gpg.format 2>/dev/null)" = ssh ] &&
   [ "$(git config --global --get commit.gpgsign 2>/dev/null)" = true ] &&
   [ -n "$(git config --global --get user.signingkey 2>/dev/null)" ]; then
   signer=$(git config --global --get gpg.ssh.program 2>/dev/null || true)
@@ -491,16 +496,20 @@ if cfg_has '.casks | map(sub(".*/"; ""))' tailscale-app; then
   fi
 fi
 
-if command -v gh > /dev/null; then
-  if limit 15 gh auth status > /dev/null 2>&1; then
+if [ "$(cfg .gh)" = true ]; then
+  if ! command -v gh > /dev/null; then
+    say fail github-cli "gh is not on PATH. Run: just switch"
+  elif limit 15 gh auth status > /dev/null 2>&1; then
     say ok github-cli "signed in"
   else
     say todo github-cli "not signed in. Run: gh auth login"
   fi
 fi
 
-if command -v atuin > /dev/null; then
-  if [ -e "$home/.local/share/atuin/session" ]; then
+if [ "$(cfg .atuin)" = true ]; then
+  if ! command -v atuin > /dev/null; then
+    say fail atuin "atuin is not on PATH. Run: just switch"
+  elif [ -e "$home/.local/share/atuin/session" ]; then
     say ok atuin "signed in to sync"
   else
     say todo atuin "not signed in to sync. Run: atuin login, then atuin sync"

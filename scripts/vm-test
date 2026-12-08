@@ -1,0 +1,642 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2016  # the $ in single quotes expands in the guest
+# Set up a workstation Mac from zero in a clean macOS VM, the way
+# docs/new-mac.md says, and judge the result with scripts/doctor.
+# `just vm-test` runs it. docs/new-mac.md, "Test it in a VM", has the costs.
+#
+#   scripts/vm-test run [--keep]   one full run. --keep leaves the VM up
+#   scripts/vm-test status         guests, memory, disk, images, leftovers
+#   scripts/vm-test clean          stop and delete the VMs this script made
+#
+# It runs on behemoth under macOS's own bash 3.2. tart, sshpass and packer
+# come from the flake's nixpkgs. The guest is the fixture tests/hosts/vm-test.nix
+# with the image's account, admin. Results go to $VM_TEST_RESULTS, by default
+# ~/Library/Logs/dotfiles-vm-test/<run>, never into the repo.
+#
+# DRY_RUN=1 prints the commands that would change something instead of
+# running them. The read-only checks still run, and a failed threshold is a
+# warning instead of a stop.
+# VM_TEST_AVAILABLE_MEMORY_GB and VM_TEST_FREE_DISK_GB replace the measured
+# values, and VM_TEST_TART replaces tart, so the checks can be tested.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/.." && pwd)
+
+usage() {
+  sed -n '6,8p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 64
+}
+
+# --- settings -----------------------------------------------------------------
+
+# The vendor's vanilla macOS 26 image, and the base VM built from it once.
+IMAGE=ghcr.io/cirruslabs/macos-tahoe-vanilla:latest
+BASE=dotfiles-vmbase
+# Every VM a run creates is named with this prefix. Stop, delete and clean
+# touch no VM without it.
+PREFIX=dotfiles-vmtest-
+HOST="vm-test"
+
+# The image's account and password. They are the public defaults that
+# cirruslabs/macos-image-templates sets in templates/vanilla-tahoe.pkr.hcl
+# (ssh_username, ssh_password) for every vanilla image. They are used for
+# nothing but logging in to this throwaway VM. The same template gives admin
+# passwordless sudo in /etc/sudoers.d/admin-nopasswd, so no step types it.
+GUEST_USER="admin"
+GUEST_PASSWORD="admin"
+
+VM_CPU=6
+VM_MEMORY_MB=8192
+BASE_DISK_GB=120
+
+# Thresholds. They are estimates until a real run measures them.
+#   memory: the VM's 8 GB plus 8 GB for this Mac
+#   disk:   the run clone grows by up to about 50 GB (Nix store, casks,
+#           Command Line Tools), plus about 10 GB of headroom. Pulling the
+#           image first needs about 35 GB more (24 GB compressed download).
+MIN_MEMORY_GB=16
+MIN_DISK_GB=60
+MIN_DISK_PULL_GB=95
+# Apple's licence allows two macOS guests on one Mac at a time.
+MAX_MACOS_GUESTS=2
+
+RESULTS=${VM_TEST_RESULTS:-$HOME/Library/Logs/dotfiles-vm-test}
+CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles-vm-test
+TART_DIR=${TART_HOME:-$HOME/.tart}
+
+# Tart prunes cached images when space runs low. Another project's image may
+# sit in the same cache, so pruning stays off.
+export TART_NO_AUTO_PRUNE=1
+
+# The todo lines a VM can never clear: sign-ins, extension approvals and
+# privacy permissions, for the casks tests/hosts/vm-test.nix keeps. The
+# `app ...` todos come from the app tables in docs/new-mac.md, see
+# expected_todos. A pass is no fail and exactly these todos.
+VM_TODOS='1password-cli
+atuin
+extension Imaging Edge Webcam
+extension Karabiner-Elements
+extension Little Snitch
+extension OBS
+extension Tailscale
+github-cli
+permission App Management
+permission Input Monitoring
+ssh-agent
+tailscale'
+
+# The guest's PATH after Nix and the first switch. An ssh command gets only
+# the system default.
+GUEST_PATH="/run/current-system/sw/bin:/etc/profiles/per-user/$GUEST_USER/bin:/nix/var/nix/profiles/default/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+GUEST_REPO=Documents/dotfiles
+
+# --- helpers ------------------------------------------------------------------
+
+say() { printf '%s\n' "$*" >&2; }
+die() {
+  say "error: $*"
+  exit 1
+}
+dry() { [ -n "${DRY_RUN:-}" ]; }
+
+run() {
+  if dry; then
+    printf '%s\n' "$*"
+  else
+    "$@"
+  fi
+}
+
+# refuse <message>: stop, or only warn under DRY_RUN
+refuse() {
+  if dry; then
+    say "warning (DRY_RUN goes on): $*"
+  else
+    die "$*"
+  fi
+}
+
+# tools: find tart, sshpass and packer, building them from the flake's nixpkgs
+# when needed. tart and packer are unfree.
+tools() {
+  local out
+  if [ -z "${VM_TEST_TART:-}" ]; then
+    out=$(NIXPKGS_ALLOW_UNFREE=1 nix build --impure --no-link --print-out-paths \
+      --inputs-from "$root" nixpkgs#tart nixpkgs#sshpass nixpkgs#packer) ||
+      die "could not build tart, sshpass and packer"
+    TART=$(printf '%s\n' "$out" | grep -- '-tart-')/bin/tart
+    SSHPASS_BIN=$(printf '%s\n' "$out" | grep -- '-sshpass-')/bin/sshpass
+    PACKER=$(printf '%s\n' "$out" | grep -- '-packer-')/bin/packer
+  else
+    TART=$VM_TEST_TART
+    SSHPASS_BIN=${VM_TEST_SSHPASS:-sshpass}
+    PACKER=${VM_TEST_PACKER:-packer}
+  fi
+}
+
+local_vms() { "$TART" list --source local --quiet; }
+has_vm() { local_vms | grep -Fqx "$1"; }
+image_cached() { "$TART" list --source oci --quiet | grep -Fqx "$IMAGE"; }
+
+# owned <name>: the name carries this script's prefix
+owned() {
+  case "$1" in
+    "$PREFIX"?*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# running_macos: the running local tart VMs that are macOS guests, one a line.
+# Guests of other tools (UTM, Parallels, VMware) are not seen.
+running_macos() {
+  local name
+  "$TART" list --source local --format json |
+    /usr/bin/jq -r '.[] | select(.Running) | .Name' |
+    while IFS= read -r name; do
+      if [ "$("$TART" get "$name" --format json | /usr/bin/jq -r .OS)" = darwin ]; then
+        printf '%s\n' "$name"
+      fi
+    done
+}
+
+available_memory_gb() {
+  if [ -n "${VM_TEST_AVAILABLE_MEMORY_GB:-}" ]; then
+    printf '%s\n' "$VM_TEST_AVAILABLE_MEMORY_GB"
+    return
+  fi
+  # Free, inactive, speculative and purgeable pages are what macOS can hand
+  # out without swapping.
+  /usr/bin/vm_stat | /usr/bin/awk '
+    /page size of/ { size = $8 }
+    /^Pages (free|inactive|speculative|purgeable):/ { pages += $NF }
+    END { printf "%d\n", pages * size / 1073741824 }'
+}
+
+free_disk_gb() {
+  if [ -n "${VM_TEST_FREE_DISK_GB:-}" ]; then
+    printf '%s\n' "$VM_TEST_FREE_DISK_GB"
+    return
+  fi
+  local dir=$TART_DIR
+  [ -d "$dir" ] || dir=$HOME
+  /bin/df -k "$dir" | /usr/bin/awk 'NR == 2 { printf "%d\n", $4 / 1048576 }'
+}
+
+# preflight: the checks before anything is created. Each failure stops the
+# run, or warns under DRY_RUN.
+preflight() {
+  local guests count memory disk need
+  [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] ||
+    die "the VM test needs an Apple silicon Mac"
+  command -v nix > /dev/null || die "nix is not on PATH"
+
+  guests=$(running_macos)
+  count=$(printf '%s' "$guests" | grep -c . || true)
+  if [ "$count" -ge "$MAX_MACOS_GUESTS" ]; then
+    refuse "$count macOS guests already run ($(printf '%s' "$guests" | tr '\n' ' ')). Apple allows $MAX_MACOS_GUESTS. Stop one first"
+  fi
+
+  memory=$(available_memory_gb)
+  if [ "$memory" -lt "$MIN_MEMORY_GB" ]; then
+    refuse "$memory GB of memory is available, the run needs $MIN_MEMORY_GB GB. Close apps or stop other VMs"
+  fi
+
+  disk=$(free_disk_gb)
+  need=$MIN_DISK_GB
+  if ! has_vm "$BASE" && ! image_cached; then need=$MIN_DISK_PULL_GB; fi
+  if [ "$disk" -lt "$need" ]; then
+    refuse "$disk GB of disk is free in $TART_DIR, the run needs $need GB"
+  fi
+  say "preflight: $count macOS guests running, $memory GB memory available, $disk GB disk free"
+}
+
+# --- the guest ----------------------------------------------------------------
+
+# Everything that talks to the guest uses these options. No config file is
+# read (-F /dev/null skips ~/.ssh/config and /etc/ssh/ssh_config), host keys go
+# to this run's own file, and no key or agent of this Mac is offered.
+ssh_opts() {
+  printf '%s\n' -F /dev/null \
+    -o "UserKnownHostsFile=$out/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+    -o StrictHostKeyChecking=accept-new \
+    -o PubkeyAuthentication=no -o IdentitiesOnly=yes -o IdentityAgent=none \
+    -o PreferredAuthentications=password,keyboard-interactive \
+    -o NumberOfPasswordPrompts=1 \
+    -o ForwardAgent=no -o ForwardX11=no -o ClearAllForwardings=yes \
+    -o ControlMaster=no -o ControlPath=none \
+    -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=8 \
+    -o LogLevel=ERROR
+}
+
+# ssh_guest <command...>: run a command in the guest as the image's account.
+# sshpass reads the password from its environment, not the command line.
+ssh_guest() {
+  local opts=() o
+  # Phases run in subshells, so the address travels in a file.
+  [ -n "$ip" ] || ip=$(cat "$out/ip" 2> /dev/null || true)
+  while IFS= read -r o; do opts+=("$o"); done < <(ssh_opts)
+  if dry; then
+    printf 'sshpass -e ssh %s %s@%s %s\n' "${opts[*]}" "$GUEST_USER" "$ip" "$*"
+  else
+    SSHPASS=$GUEST_PASSWORD "$SSHPASS_BIN" -e /usr/bin/ssh "${opts[@]}" "$GUEST_USER@$ip" "$@"
+  fi
+}
+
+# guest <body>: run a bash script in the guest. The body goes through stdin,
+# so the login shell (zsh at first, nushell after the switch) only starts
+# /bin/bash and never parses the body.
+guest() {
+  local body="set -euo pipefail
+export PATH=$GUEST_PATH
+cd \"\$HOME\"
+$1"
+  if dry; then
+    ssh_guest /bin/bash -s "<<'EOF'"
+    printf '%s\nEOF\n' "$body"
+  else
+    printf '%s\n' "$body" | ssh_guest /bin/bash -s
+  fi
+}
+
+wait_ssh() {
+  local _
+  if dry; then
+    ssh_guest true
+    return
+  fi
+  for _ in $(seq 1 60); do
+    ssh_guest true 2> /dev/null && return 0
+    sleep 5
+  done
+  say "ssh to $ip did not answer within 5 minutes"
+  return 1
+}
+
+# The files that cross into the guest: tracked files with their working-tree
+# content, plus untracked files that .gitignore does not exclude. No .git, no
+# ignored file, no marker from an earlier run. NUL separated.
+tree_files() {
+  local f
+  git -C "$root" ls-files -z --cached --others --exclude-standard |
+    while IFS= read -r -d '' f; do
+      [ "$f" = tests/hosts/vm-test.guest ] && continue
+      if [ -e "$root/$f" ] || [ -L "$root/$f" ]; then printf '%s\0' "$f"; fi
+    done
+}
+
+# check_tree: refuse to copy anything that looks like a decrypted secret.
+check_tree() {
+  local f untracked
+  untracked=$(git -C "$root" ls-files --others --exclude-standard -- secrets)
+  [ -z "$untracked" ] || die "untracked files in secrets/ would be copied: $untracked"
+  for f in $(git -C "$root" ls-files -- secrets); do
+    grep -q '^sops:' "$root/$f" || die "$f has no sops metadata and may be decrypted"
+  done
+  if (cd "$root" && tree_files | xargs -0 grep -lE 'AGE-SECRET-KEY-1[0-9A-Z]{50}' 2> /dev/null); then
+    die "the files above hold an age secret key"
+  fi
+}
+
+# --- phases -------------------------------------------------------------------
+
+# phase <name>: run do_<name>, log it, time it. The function runs in a
+# subshell with errexit, so a failing command ends the phase. A failure sets
+# `failed` and returns 0. Call it as a plain statement only: inside `if`,
+# `&&` or `||` bash ignores errexit in the function, even one set inside it.
+phase() {
+  local name=$1 start status
+  say ""
+  say "==> $name"
+  if dry; then
+    "do_$name"
+    return
+  fi
+  start=$(date +%s)
+  set +e
+  (
+    set -e
+    "do_$name"
+  ) 2>&1 | tee "$out/$name.log"
+  status=${PIPESTATUS[0]}
+  set -e
+  printf '%s\t%s\t%s\n' "$name" "$(($(date +%s) - start))" "$status" >> "$out/phases.tsv"
+  if [ "$status" != 0 ]; then
+    say "phase $name failed with status $status, log: $out/$name.log"
+    failed=$name
+  fi
+}
+
+do_image() {
+  if has_vm "$BASE"; then
+    say "reusing the base VM $BASE"
+    return
+  fi
+  if ! image_cached; then
+    run "$TART" pull "$IMAGE"
+  fi
+  # Packer's tart plugin is downloaded into this script's cache, not
+  # ~/.config/packer, and it finds tart on PATH.
+  (
+    PATH="$(dirname "$TART"):$PATH"
+    export PATH
+    export PACKER_PLUGIN_PATH="$CACHE/packer-plugins" PACKER_CONFIG_DIR="$CACHE/packer"
+    export CHECKPOINT_DISABLE=1
+    export PKR_VAR_username=$GUEST_USER PKR_VAR_password=$GUEST_PASSWORD
+    run mkdir -p "$PACKER_PLUGIN_PATH" "$PACKER_CONFIG_DIR"
+    run "$PACKER" init "$root/tests/vm-test.pkr.hcl"
+    run "$PACKER" build -var "image=$IMAGE" -var "name=$BASE" -var "disk_size_gb=$BASE_DISK_GB" \
+      "$root/tests/vm-test.pkr.hcl"
+  )
+}
+
+do_clone() {
+  # Written before the clone, so a clone that fails halfway is cleaned too.
+  dry || : > "$out/created"
+  run "$TART" clone "$BASE" "$vm"
+  run "$TART" set "$vm" --cpu "$VM_CPU" --memory "$VM_MEMORY_MB" --random-mac
+}
+
+# start_vm: boot headless, no shared folders, no clipboard, no audio. The
+# guest sees nothing of this Mac but the network.
+start_vm() {
+  if dry; then
+    printf '%s run --no-graphics --no-audio --no-clipboard %s > %s 2>&1 < /dev/null &\n' \
+      "$TART" "$vm" "$out/tart-run.log"
+    printf '%s ip --wait 300 %s\n' "$TART" "$vm"
+    return
+  fi
+  "$TART" run --no-graphics --no-audio --no-clipboard "$vm" >> "$out/tart-run.log" 2>&1 < /dev/null &
+  "$TART" ip --wait 300 "$vm" > "$out/ip"
+  ip=$(cat "$out/ip")
+  [ -n "$ip" ] || return 1
+  say "the guest is at $ip"
+}
+
+do_boot() {
+  start_vm
+  wait_ssh
+  guest 'sw_vers; df -h /'
+}
+
+do_copy() {
+  check_tree
+  if dry; then
+    printf '%s\n' "guest: mkdir -p $GUEST_REPO"
+    printf '%s\n' "(cd $root && git ls-files -z --cached --others --exclude-standard) | tar -c --no-mac-metadata --null -T - -f - | ssh ... /usr/bin/tar -x -f - -C $GUEST_REPO"
+    return
+  fi
+  (cd "$root" && tree_files) | tr '\0' '\n' > "$out/manifest.txt"
+  say "copying $(wc -l < "$out/manifest.txt" | tr -d ' ') files, listed in $out/manifest.txt"
+  ssh_guest /bin/mkdir -p "$GUEST_REPO"
+  (cd "$root" && tree_files | COPYFILE_DISABLE=1 /usr/bin/tar -c --no-mac-metadata --null -T - -f -) |
+    ssh_guest /usr/bin/tar -x -f - -C "$GUEST_REPO"
+}
+
+# docs/new-mac.md step 2 clicks Install in a dialog. This is the same install
+# without the dialog, the way Homebrew's install.sh does it.
+do_clt() {
+  guest '
+if /usr/bin/xcode-select -p > /dev/null 2>&1; then
+  echo "the Command Line Tools are already installed"
+  exit 0
+fi
+placeholder=/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress
+sudo /usr/bin/touch "$placeholder"
+label=$(/usr/sbin/softwareupdate -l 2>/dev/null | grep -B 1 -E "Command Line Tools" |
+  awk -F"*" "/^ *\\*/ {print \$2}" | sed -e "s/^ *Label: //" -e "s/^ *//" | sort -V | tail -n1)
+if [ -z "$label" ]; then
+  echo "softwareupdate lists no Command Line Tools"
+  exit 1
+fi
+echo "installing $label"
+sudo /usr/sbin/softwareupdate -i "$label"
+sudo /usr/bin/xcode-select --switch /Library/Developer/CommandLineTools
+sudo /bin/rm -f "$placeholder"'
+}
+
+# docs/new-mac.md step 3, first part, as written there.
+do_nix() {
+  guest "curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install --no-confirm"
+}
+
+# Step 3 clones the repo. The VM gets this Mac's working tree instead, so it
+# needs a git repo of its own: one local commit, no remote, no credentials.
+# The marker file makes vm-test a host in that copy only (flake.nix).
+do_repo() {
+  guest "cd $GUEST_REPO
+: > tests/hosts/vm-test.guest
+git() { nix run nixpkgs#git -- \"\$@\"; }
+git init -q
+git add -A
+git add -f tests/hosts/vm-test.guest
+git -c user.name=vm-test -c user.email=vm-test@localhost -c commit.gpgsign=false commit -q -m 'vm-test snapshot'
+git log --oneline"
+}
+
+# Step 3, last part: the bootstrap as written there.
+do_bootstrap() {
+  guest "cd $GUEST_REPO
+PATH=/nix/var/nix/profiles/default/bin:\$PATH scripts/bootstrap $HOST"
+}
+
+# Step 4: log out and back in. The image logs admin in at boot, so a restart
+# is a new login. It waits until the login session runs.
+do_relogin() {
+  run "$TART" stop "$vm" --timeout 120
+  start_vm
+  wait_ssh
+  guest 'for _ in $(seq 1 60); do
+  launchctl print "gui/$(id -u)" > /dev/null 2>&1 && exit 0
+  sleep 2
+done
+echo "no login session for $(id -un) after 2 minutes"
+exit 1'
+}
+
+# Step 9: the judge. Doctor exits 1 while any todo is left, which the VM
+# always has, so its status is not the verdict.
+do_doctor() {
+  if dry; then
+    guest "cd $GUEST_REPO
+scripts/doctor $HOST"
+    return
+  fi
+  guest "cd $GUEST_REPO
+scripts/doctor $HOST || true" > "$out/doctor.txt"
+  cat "$out/doctor.txt"
+}
+
+do_collect() {
+  if dry; then
+    guest 'sw_vers; df -h /; /opt/homebrew/bin/brew list --cask; cat /var/log/install.log'
+    return
+  fi
+  guest 'sw_vers; df -h /; /opt/homebrew/bin/brew list --cask' > "$out/guest.txt" 2>&1 || true
+  guest 'cat /var/log/install.log' > "$out/install.log" 2>&1 || true
+  say "guest facts in $out/guest.txt, installer log in $out/install.log"
+}
+
+# --- the verdict --------------------------------------------------------------
+
+# expected_todos: VM_TODOS plus one `app <name>` per app table row in
+# docs/new-mac.md, read the way scripts/doctor reads them.
+expected_todos() {
+  {
+    printf '%s\n' "$VM_TODOS"
+    grep -E '^\|.*`/Applications/[^`]*\.app`' "$root/docs/new-mac.md" |
+      sed 's/^| *\([^|]*[^ |]\) *|.*/app \1/'
+  } | sort
+}
+
+verdict() {
+  local fails missing extra pass=1
+  printf '\n%-12s %8s  %s\n' phase time status
+  while IFS=$'\t' read -r name secs status; do
+    printf '%-12s %5d:%02d  %s\n' "$name" $((secs / 60)) $((secs % 60)) \
+      "$([ "$status" = 0 ] && echo ok || echo "failed ($status)")"
+  done < "$out/phases.tsv"
+
+  if [ -n "$failed" ]; then
+    pass=
+    printf '\nphase %s failed, so doctor did not judge the run\n' "$failed"
+  else
+    fails=$(grep -c '^fail ' "$out/doctor.txt" || true)
+    sed -n 's/^todo  \([^:]*\):.*/\1/p' "$out/doctor.txt" | sort > "$out/todos.have"
+    expected_todos > "$out/todos.want"
+    missing=$(comm -23 "$out/todos.want" "$out/todos.have")
+    extra=$(comm -13 "$out/todos.want" "$out/todos.have")
+    printf '\ndoctor: %s fail, %s todo, %s expected\n' "$fails" \
+      "$(wc -l < "$out/todos.have" | tr -d ' ')" "$(wc -l < "$out/todos.want" | tr -d ' ')"
+    if [ "$fails" != 0 ]; then
+      pass=
+      grep '^fail ' "$out/doctor.txt"
+    fi
+    if [ -n "$missing" ]; then
+      pass=
+      printf 'expected todo, not reported:\n%s\n' "$missing"
+    fi
+    if [ -n "$extra" ]; then
+      pass=
+      printf 'todo not expected in a VM:\n%s\n' "$extra"
+    fi
+  fi
+
+  if [ -n "$pass" ]; then
+    printf '\nPASS. Results: %s\n' "$out"
+    return 0
+  fi
+  printf '\nFAIL. Results: %s\n' "$out"
+  return 1
+}
+
+# --- commands -----------------------------------------------------------------
+
+# cleanup: on every exit of `run`. It stops and deletes this run's VM only,
+# and only when the name carries the prefix. The base VM stays.
+cleanup() {
+  local status=$?
+  trap - EXIT INT TERM
+  [ -n "$ip" ] || ip=$(cat "$out/ip" 2> /dev/null || true)
+  if [ -n "$vm" ] && [ -z "$keep" ] && owned "$vm"; then
+    if dry || [ -e "$out/created" ]; then
+      say "stopping and deleting $vm"
+      run "$TART" stop "$vm" --timeout 30 || true
+      run "$TART" delete "$vm" || say "could not delete $vm. Run: scripts/vm-test clean"
+    fi
+  elif [ -n "$vm" ] && [ -n "$keep" ]; then
+    say "kept $vm at ${ip:-an unknown address}. Log in: ssh $GUEST_USER@${ip:-<ip>}, password $GUEST_PASSWORD"
+    say "remove it with: scripts/vm-test clean"
+  fi
+  exit "$status"
+}
+
+cmd_run() {
+  local id
+  tools
+  preflight
+  id=$(date +%Y%m%d-%H%M%S)-$$
+  vm=$PREFIX$id
+  out=$RESULTS/$id
+  owned "$vm" || die "internal: $vm lacks the prefix $PREFIX"
+  run mkdir -p "$out"
+  if dry; then
+    ip='<ip>'
+  else
+    : > "$out/phases.tsv"
+  fi
+  trap cleanup EXIT
+  trap 'exit 130' INT TERM
+
+  local step
+  for step in image clone boot copy clt nix repo bootstrap relogin doctor; do
+    phase "$step"
+    [ -z "$failed" ] || break
+  done
+  # The guest facts help most when a phase failed, so collect runs anyway
+  # once the guest has an address. Its own failure does not change the verdict.
+  if dry || [ -s "$out/ip" ]; then
+    local before=$failed
+    phase collect
+    failed=$before
+  fi
+
+  if dry; then return 0; fi
+  verdict | tee "$out/verdict.txt"
+  [ "${PIPESTATUS[0]}" = 0 ]
+}
+
+cmd_status() {
+  local leftovers last
+  tools
+  "$TART" --version | sed 's/^/tart /'
+  preflight || true
+  if image_cached; then say "image: $IMAGE is cached"; else say "image: $IMAGE is not cached"; fi
+  if has_vm "$BASE"; then say "base VM: $BASE exists"; else say "base VM: $BASE does not exist yet"; fi
+  leftovers=$(local_vms | grep -F "$PREFIX" || true)
+  say "VMs from earlier runs: ${leftovers:-none}"
+  # Run folders are named by date and time, so the last in order is the newest.
+  last=$(find "$RESULTS" -mindepth 1 -maxdepth 1 -type d 2> /dev/null | sort | tail -1)
+  if [ -n "$last" ] && [ -f "$last/verdict.txt" ]; then
+    say "last run: $last, $(tail -1 "$last/verdict.txt")"
+  else
+    say "last run: none with a verdict in $RESULTS"
+  fi
+}
+
+cmd_clean() {
+  local name found=
+  tools
+  while IFS= read -r name; do
+    owned "$name" || continue
+    found=1
+    say "stopping and deleting $name"
+    run "$TART" stop "$name" --timeout 30 || true
+    run "$TART" delete "$name"
+  done < <(local_vms)
+  [ -n "$found" ] || say "no VM named $PREFIX* to clean"
+}
+
+vm='' ip='' out='' keep='' failed=''
+cmd=${1:-}
+[ -n "$cmd" ] || usage
+shift
+case "$cmd" in
+  run)
+    case "${1:-}" in
+      --keep) keep=1 ;;
+      '') ;;
+      *) usage ;;
+    esac
+    cmd_run
+    ;;
+  status)
+    [ $# -eq 0 ] || usage
+    cmd_status
+    ;;
+  clean)
+    [ $# -eq 0 ] || usage
+    cmd_clean
+    ;;
+  *) usage ;;
+esac

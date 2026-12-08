@@ -7,6 +7,8 @@
 #   * the server has no casks, and no openvpn or YubiKey tools at home
 #   * the workstation has behemoth's casks, minus the ones behemoth's host
 #     roles add (containers.nix, yubikey-share.nix)
+#   * the VM test Mac runs as admin and has the workstation's casks minus
+#     at least one, and none that the workstation lacks
 {
   lib,
   self,
@@ -46,6 +48,10 @@ let
   workstationCasks = lib.sort lib.lessThan (casks fixtures.newmac);
   behemothShared = lib.sort lib.lessThan (lib.subtractLists roleCasks (casks behemoth));
 
+  vmCasks = casks fixtures.vm-test;
+  vmExtra = lib.subtractLists workstationCasks vmCasks;
+  vmUser = fixtures.vm-test.config.system.primaryUser;
+
   failures =
     lib.optional (
       casks fixtures.server != [ ]
@@ -58,7 +64,14 @@ let
       "the workstation fixture's casks differ from behemoth's without its host roles."
       + " Only in the fixture: ${toString (lib.subtractLists behemothShared workstationCasks)}."
       + " Only in behemoth: ${toString (lib.subtractLists workstationCasks behemothShared)}."
-    );
+    )
+    ++ lib.optional (vmUser != "admin") "the vm-test fixture runs as ${vmUser}, not admin"
+    ++ lib.optional (
+      vmExtra != [ ]
+    ) "the vm-test fixture has casks the workstation lacks: ${toString vmExtra}"
+    ++ lib.optional (
+      lib.length vmCasks >= lib.length workstationCasks
+    ) "the vm-test fixture excludes no cask";
 
   # Instantiating the derivation is what proves the fixture evaluates.
   evaluated = lib.mapAttrsToList (

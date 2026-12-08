@@ -30,6 +30,11 @@ bootstrap:
 doctor:
     scripts/doctor {{quote(host)}}
 
+# Set up the vm-test Mac from zero in a clean macOS VM and judge it (run [--keep], status, clean)
+[group('nix')]
+vm-test *args="run":
+    scripts/vm-test {{args}}
+
 # Update all flake inputs
 [group('nix')]
 update:

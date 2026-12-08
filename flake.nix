@@ -142,14 +142,19 @@
         sops-nix.nixosModules.sops
       ];
 
-      # Macs: nix-darwin with home-manager as a darwin module.
-      mkDarwin =
+      # Macs: nix-darwin with home-manager as a darwin module. mkDarwinFor
+      # takes the account name. Every real Mac uses mkDarwin, which is
+      # mkDarwinFor with the one user above. Only the vm-test fixture names
+      # another account, because its VM image comes with its own.
+      mkDarwinFor =
         let
           system = "aarch64-darwin";
           pkgs = mkPkgs system;
+        in
+        user: hostModule:
+        let
           dotfilesDir = "/Users/${user}/Documents/dotfiles";
         in
-        hostModule:
         darwin.lib.darwinSystem {
           inherit system;
           specialArgs = { inherit inputs user dotfilesDir; };
@@ -167,19 +172,30 @@
             hostModule
           ];
         };
+      mkDarwin = mkDarwinFor user;
 
       # Evaluation-only Macs in tests/hosts, built like a real host. The checks
       # evaluate them and nobody installs them. They stay out of
       # darwinConfigurations, so scripts/host never offers them as a host.
+      # vm-test is the one exception, see darwinConfigurations below.
       fixtures = {
         newmac = mkDarwin ./tests/hosts/newmac.nix;
         server = mkDarwin ./tests/hosts/server.nix;
+        # admin is the account of the VM image scripts/vm-test boots.
+        vm-test = mkDarwinFor "admin" ./tests/hosts/vm-test.nix;
       };
     in
     {
       # A new Mac is one line here plus its hosts/<name>/default.nix.
       darwinConfigurations = {
         behemoth = mkDarwin ./hosts/behemoth;
+      }
+      # scripts/vm-test adds this gitignored marker file to its copy of the
+      # tree inside the test VM, so that copy can bootstrap vm-test like a
+      # host. A checkout never has it in the flake, so a real Mac never sees
+      # vm-test as a host.
+      // lib.optionalAttrs (builtins.pathExists ./tests/hosts/vm-test.guest) {
+        inherit (fixtures) vm-test;
       };
 
       # x86_64 Arch Linux workstation (standalone home-manager)
