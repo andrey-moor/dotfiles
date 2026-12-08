@@ -39,6 +39,14 @@ kind=$("$here/host" kind "$host")
 case "$kind" in
   darwin)
     run nix build ".#darwinConfigurations.$host.system"
+    # The Determinate installer leaves its own /etc/nix/nix.custom.conf. This
+    # configuration manages that file, and nix-darwin refuses to replace one
+    # it does not know (seen in the VM test on 2026-12-08). Set it aside under
+    # the name nix-darwin asks for.
+    custom=/etc/nix/nix.custom.conf
+    if [ -f "$custom" ] && [ ! -L "$custom" ]; then
+      run sudo mv "$custom" "$custom.before-nix-darwin"
+    fi
     run sudo ./result/sw/bin/darwin-rebuild switch --flake ".#$host"
     ;;
   nixos)
