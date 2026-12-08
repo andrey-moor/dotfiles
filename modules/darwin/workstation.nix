@@ -258,8 +258,12 @@ in
       "supabase"
     ];
     # Mac App Store apps are installed by hand, see docs/new-mac.md, so
-    # masApps is not set. nix-homebrew's brew-bundle mas integration is
-    # flaky on Apple Silicon.
+    # masApps is not set. Do not set it for only some apps. Once masApps
+    # lists one app, the pinned Homebrew's bundle cleanup (cleanup = "zap")
+    # runs `mas uninstall` on every App Store app that `mas list` shows and
+    # masApps lacks (Library/Homebrew/bundle/extensions/mac_app_store.rb,
+    # checked 2026-12-07). `mas list` sees only apps Spotlight has indexed,
+    # and on behemoth it found 6 of the 13.
   };
 
   # Home-manager user configuration
