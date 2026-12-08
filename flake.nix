@@ -141,38 +141,45 @@
         }
         sops-nix.nixosModules.sops
       ];
-    in
-    {
-      # Macs: nix-darwin with home-manager as a darwin module. A new Mac is
-      # one line here plus its hosts/<name>/default.nix.
-      darwinConfigurations =
+
+      # Macs: nix-darwin with home-manager as a darwin module.
+      mkDarwin =
         let
           system = "aarch64-darwin";
           pkgs = mkPkgs system;
           dotfilesDir = "/Users/${user}/Documents/dotfiles";
-          mkDarwin =
-            hostModule:
-            darwin.lib.darwinSystem {
-              inherit system;
-              specialArgs = { inherit inputs user dotfilesDir; };
-              modules = [
-                { nixpkgs.pkgs = lib.mkDefault pkgs; }
-                home-manager.darwinModules.home-manager
-                {
-                  home-manager.useGlobalPkgs = true;
-                  home-manager.useUserPackages = true;
-                  home-manager.extraSpecialArgs = { inherit inputs user dotfilesDir; };
-                  home-manager.sharedModules = homeBase;
-                }
-                inputs.determinate.darwinModules.default
-                inputs.nix-homebrew.darwinModules.nix-homebrew
-                hostModule
-              ];
-            };
         in
-        {
-          behemoth = mkDarwin ./hosts/behemoth;
+        hostModule:
+        darwin.lib.darwinSystem {
+          inherit system;
+          specialArgs = { inherit inputs user dotfilesDir; };
+          modules = [
+            { nixpkgs.pkgs = lib.mkDefault pkgs; }
+            home-manager.darwinModules.home-manager
+            {
+              home-manager.useGlobalPkgs = true;
+              home-manager.useUserPackages = true;
+              home-manager.extraSpecialArgs = { inherit inputs user dotfilesDir; };
+              home-manager.sharedModules = homeBase;
+            }
+            inputs.determinate.darwinModules.default
+            inputs.nix-homebrew.darwinModules.nix-homebrew
+            hostModule
+          ];
         };
+
+      # Evaluation-only Macs in tests/hosts, built like a real host. The checks
+      # evaluate them and nobody installs them. They stay out of
+      # darwinConfigurations, so scripts/host never offers them as a host.
+      fixtures = {
+        server = mkDarwin ./tests/hosts/server.nix;
+      };
+    in
+    {
+      # A new Mac is one line here plus its hosts/<name>/default.nix.
+      darwinConfigurations = {
+        behemoth = mkDarwin ./hosts/behemoth;
+      };
 
       # x86_64 Arch Linux workstation (standalone home-manager)
       homeConfigurations.rocinante =
@@ -225,7 +232,14 @@
         in
         {
           theme = pkgs.writeText "theme-test" (import ./tests/theme.nix { inherit pkgs; });
-          imports = pkgs.writeText "imports-test" (import ./tests/imports.nix { inherit lib self user; });
+          imports = pkgs.writeText "imports-test" (
+            import ./tests/imports.nix {
+              inherit lib self user;
+              # modules/darwin/server.nix has no real host yet. The server
+              # fixture imports it, so it counts as imported.
+              fixtures = lib.attrValues fixtures;
+            }
+          );
           hostnames = pkgs.writeText "hostnames-test" (import ./tests/hostnames.nix { inherit lib self; });
         }
         // lib.optionalAttrs (system == "x86_64-linux") {

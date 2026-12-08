@@ -1,6 +1,9 @@
 # Fails when a .nix file under home/ or modules/ is imported by no host.
 # `nix flake check` runs it as checks.<system>.imports.
 #
+# The evaluation-only hosts in tests/hosts (flake.nix, `fixtures`) count as
+# hosts. They keep a module honest that no real host imports yet.
+#
 # "Imported" is read from the module system itself: every configuration's
 # `graph` lists each module file it loaded, through every level of imports.
 # A home-manager user inside a nix-darwin or NixOS host is a submodule with a
@@ -9,6 +12,7 @@
   lib,
   self,
   user,
+  fixtures,
 }:
 let
   root = toString self;
@@ -59,7 +63,8 @@ let
       modules = modules ++ [ { _module.args.name = user; } ] ++ userModules;
     }).graph;
 
-  systems = lib.attrValues (self.darwinConfigurations or { } // self.nixosConfigurations or { });
+  systems =
+    lib.attrValues (self.darwinConfigurations or { } // self.nixosConfigurations or { }) ++ fixtures;
   homes = lib.attrValues (self.homeConfigurations or { });
 
   loaded = lib.unique (
