@@ -18,19 +18,55 @@ let
   # Named once, in flake.nix. modules/darwin/default.nix sets it as
   # system.primaryUser.
   user = config.system.primaryUser;
+  inherit (config.users.users.${user}) home;
+
+  # An input source as macOS stores it in com.apple.HIToolbox.
+  keyboardLayout = id: name: {
+    InputSourceKind = "Keyboard Layout";
+    "KeyboardLayout ID" = id;
+    "KeyboardLayout Name" = name;
+  };
+  inputMethod = bundle: {
+    "Bundle ID" = bundle;
+    InputSourceKind = "Non Keyboard Input Method";
+  };
 in
 {
   imports = [
     ./homebrew.nix
   ];
 
-  # macOS system preferences
+  # macOS system preferences. Every value below was read from behemoth on
+  # 2026-12-07, so a switch there leaves the desktop as it is.
   system.defaults = {
     # Dock settings
     dock = {
       show-recents = false;
       mru-spaces = false;
       tilesize = 43;
+      magnification = true;
+      largesize = 39;
+      # Bottom right: Quick Note, the macOS default
+      wvous-br-corner = 14;
+      # Written in the form the Dock itself stores: a file tile with a
+      # file:// URL. Safari's real path is in the system cryptex.
+      # /Applications/Safari.app is only a link to it.
+      persistent-apps = [
+        { file = "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/"; }
+        { file = "/System/Applications/Mail.app/"; }
+        { file = "/Applications/Things3.app/"; }
+        { file = "/Applications/Ghostty.app/"; }
+      ];
+      persistent-others = [
+        {
+          folder = {
+            path = "${home}/Downloads/";
+            arrangement = "date-added";
+            displayas = "stack";
+            showas = "fan";
+          };
+        }
+      ];
     };
 
     # Finder settings
@@ -41,6 +77,7 @@ in
       QuitMenuItem = true;
       ShowPathbar = true;
       ShowStatusBar = true;
+      NewWindowTarget = "Recents";
     };
 
     # Global settings
@@ -58,7 +95,102 @@ in
       Clicking = true;
       TrackpadRightClick = true;
     };
+
+    # Desktop & Dock settings: no desktop icons or widgets, Stage Manager off
+    WindowManager = {
+      AppWindowGroupingBehavior = true;
+      AutoHide = false;
+      EnableTiledWindowMargins = false;
+      HideDesktop = true;
+      StageManagerHideWidgets = false;
+      StandardHideDesktopIcons = true;
+      StandardHideWidgets = true;
+    };
+
+    # Menu bar clock: day of week, AM/PM, date when space allows
+    menuExtraClock = {
+      ShowAMPM = true;
+      ShowDate = 0;
+      ShowDayOfWeek = true;
+    };
+
+    SoftwareUpdate.AutomaticallyInstallMacOSUpdates = true;
+
+    CustomUserPreferences = {
+      # English first, then Russian
+      NSGlobalDomain.AppleLanguages = [
+        "en-US"
+        "ru-US"
+      ];
+
+      # Input sources: U.S. and Russian keyboards, the emoji viewer and
+      # press-and-hold accents. A new Mac picks them up at the next login.
+      "com.apple.HIToolbox".AppleEnabledInputSources = [
+        (keyboardLayout 0 "U.S.")
+        (inputMethod "com.apple.CharacterPaletteIM")
+        (inputMethod "com.apple.PressAndHold")
+        (keyboardLayout 19456 "Russian")
+      ];
+
+      # Keyboard shortcuts, System Settings, Keyboard. This replaces the whole
+      # list, so it holds every entry behemoth has. 15 to 26 and 164 are off,
+      # 60 and 61 (previous and next input source, Control-Space) are off,
+      # 79 to 82 (move a space left or right) are on.
+      "com.apple.symbolichotkeys".AppleSymbolicHotKeys =
+        let
+          off = {
+            enabled = false;
+          };
+          on = {
+            enabled = true;
+          };
+          offWith = parameters: {
+            enabled = false;
+            value = {
+              type = "standard";
+              inherit parameters;
+            };
+          };
+        in
+        {
+          "15" = off;
+          "16" = off;
+          "17" = off;
+          "18" = off;
+          "19" = off;
+          "20" = off;
+          "21" = off;
+          "22" = off;
+          "23" = off;
+          "24" = off;
+          "25" = off;
+          "26" = off;
+          "60" = offWith [
+            32
+            49
+            262144
+          ];
+          "61" = offWith [
+            32
+            49
+            786432
+          ];
+          "79" = on;
+          "80" = on;
+          "81" = on;
+          "82" = on;
+          "164" = offWith [
+            65535
+            65535
+            0
+          ];
+        };
+    };
   };
+
+  # The application firewall stays off. Little Snitch (cask below) filters
+  # the traffic.
+  networking.applicationFirewall.enable = false;
 
   # Security settings (Touch ID for sudo, including inside tmux)
   security.pam.services.sudo_local.touchIdAuth = true;
