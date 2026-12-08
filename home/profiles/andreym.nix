@@ -1,23 +1,14 @@
 # home/profiles/andreym.nix -- User-specific configuration for andreym
 #
-# Imported by home/core.nix: every host is this user's.
-
-{ pkgs, ... }:
+# Imported by home/base.nix: every host is this user's.
 
 {
   config = {
-    # Git configuration for this user. SSH signing via 1Password on every
-    # host (home/shell/onepassword.nix is in core).
+    # Git identity for this user. Commit signing through 1Password is in
+    # home/shell/onepassword.nix, which workstations import (home/core.nix).
     modules.shell.git = {
       userName = "Andrey Moor";
       userEmail = "m@andreym.com";
-      signingFormat = "ssh";
-      signingKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICdtwwW6A7j8vesJzYxp06VugC0Go+q1rBCbTXbCzSfs";
-      signer =
-        if pkgs.stdenv.hostPlatform.isDarwin then
-          "/Applications/1Password.app/Contents/MacOS/op-ssh-sign"
-        else
-          "/opt/1Password/op-ssh-sign";
     };
 
     # Per-org git identity + signing key (1Password SSH keys)

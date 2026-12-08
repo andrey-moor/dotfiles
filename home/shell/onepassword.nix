@@ -10,6 +10,17 @@
   # 1Password CLI
   home.packages = with pkgs; [ _1password-cli ];
 
+  # Commit and tag signing with the personal key, through the 1Password app.
+  modules.shell.git = {
+    signingFormat = "ssh";
+    signingKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICdtwwW6A7j8vesJzYxp06VugC0Go+q1rBCbTXbCzSfs";
+    signer =
+      if pkgs.stdenv.hostPlatform.isDarwin then
+        "/Applications/1Password.app/Contents/MacOS/op-ssh-sign"
+      else
+        "/opt/1Password/op-ssh-sign";
+  };
+
   # SSH agent key routing — controls which keys 1Password offers per host
   home.file.".config/1Password/ssh/agent.toml".text = ''
     [[ssh-keys]]
