@@ -67,9 +67,23 @@ jobs:
   # branch protection requires. Because the name uses the matrix value, GitHub
   # does not append the matrix values to it. A new host is one entry here plus
   # its name in the required checks.
+  #
+  # The build and test jobs keep their Nix store in the Actions cache with
+  # nix-community/cache-nix-action. Each job has its own key prefix,
+  # nix-v1-<check name>-store-. The full key ends in the hash of the output
+  # path, so an unchanged output is never uploaded again. A job restores the
+  # newest cache with its prefix, from its own branch or from main. Only pushes
+  # to main and manual runs save. Pull requests restore and never save, so they
+  # cannot fill the 10 GB limit. Before saving, the store is garbage-collected
+  # down to the build result, which the build step roots with --out-link. After
+  # saving, older caches with the same prefix on the same branch are deleted.
   build:
     name: build-${{ matrix.host }}
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      # Deletes the superseded caches.
+      actions: write
     strategy:
       fail-fast: false
       matrix:
@@ -97,18 +111,69 @@ jobs:
         if: matrix.free-disk
         run: scripts/ci-free-disk
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-      - run: nix build ".#${{ matrix.attr }}" --no-link --fallback
+      # A restored store can be many GB, so the log shows the disk around it.
+      - name: Disk before restore
+        run: df -h / /nix
+      - name: Restore the Nix store
+        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-v1-build-${{ matrix.host }}-store-${{ github.sha }}
+          restore-prefixes-first-match: nix-v1-build-${{ matrix.host }}-store-
+      - name: Disk after restore
+        run: df -h / /nix
+      - name: Build
+        id: build
+        run: |
+          out=$(nix build ".#${{ matrix.attr }}" --out-link "$RUNNER_TEMP/result" --print-out-paths --fallback)
+          echo "key=nix-v1-build-${{ matrix.host }}-store-$(basename "$out" | cut -c1-32)" >> "$GITHUB_OUTPUT"
+      - name: Save the Nix store
+        if: github.event_name != 'pull_request'
+        uses: nix-community/cache-nix-action/save@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: ${{ steps.build.outputs.key }}
+          gc-max-store-size: 0
+          purge: true
+          purge-prefixes: nix-v1-build-${{ matrix.host }}-store-
+          purge-created: 0
+          purge-primary-key: never
 
   # Boots rocinante's desktop in a VM: autologin, lock, the headless output,
   # wayvnc on loopback (tests/rocinante-desktop.nix). The installer action
-  # opens /dev/kvm on the runner (its `kvm` input, on by default).
+  # opens /dev/kvm on the runner (its `kvm` input, on by default). Its store
+  # is cached as the build jobs' is.
   test-rocinante-desktop:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Free disk space
         run: scripts/ci-free-disk
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - name: Disk before restore
+        run: df -h / /nix
+      - name: Restore the Nix store
+        uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-v1-test-rocinante-desktop-store-${{ github.sha }}
+          restore-prefixes-first-match: nix-v1-test-rocinante-desktop-store-
+      - name: Disk after restore
+        run: df -h / /nix
       - name: KVM is usable
         run: test -w /dev/kvm
-      - run: nix build .#checks.x86_64-linux.rocinante-desktop -L --fallback
+      - name: Build
+        id: build
+        run: |
+          out=$(nix build .#checks.x86_64-linux.rocinante-desktop -L --out-link "$RUNNER_TEMP/result" --print-out-paths --fallback)
+          echo "key=nix-v1-test-rocinante-desktop-store-$(basename "$out" | cut -c1-32)" >> "$GITHUB_OUTPUT"
+      - name: Save the Nix store
+        if: github.event_name != 'pull_request'
+        uses: nix-community/cache-nix-action/save@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: ${{ steps.build.outputs.key }}
+          gc-max-store-size: 0
+          purge: true
+          purge-prefixes: nix-v1-test-rocinante-desktop-store-
+          purge-created: 0
+          purge-primary-key: never
