@@ -1,6 +1,7 @@
 # home/dev/codex-gateway.nix -- Codex profiles that go through the LLM gateway
 #
-# The gateway is Bifrost on behemoth (config/containers). Each profile below is
+# The gateway is Bifrost on this Mac (config/containers). The containers role,
+# modules/darwin/containers.nix, imports this file. Each profile below is
 # a file ~/.codex/<name>.config.toml, used as `codex --profile <name>`. A
 # profile carries its own provider definition, so ~/.codex/config.toml stays
 # hand-written and untouched: the ChatGPT plan login and the direct Azure
@@ -30,7 +31,8 @@
 }:
 
 let
-  envFile = "${config.home.homeDirectory}/.config/behemoth-containers/gateway.env";
+  names = lib.importJSON ../../config/containers/names.json;
+  envFile = "${config.home.homeDirectory}/${names.envFile}";
 
   # Codex knows its own models only. For any other name it warns "Model
   # metadata not found" and guesses the context size. This file tells it about

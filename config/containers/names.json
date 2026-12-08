@@ -1,0 +1,12 @@
+{
+  "label": "org.nixos.containers",
+  "envFile": ".config/containers-role/gateway.env",
+  "logFile": "Library/Logs/containers.log",
+  "docker": "/Applications/OrbStack.app/Contents/MacOS/xbin/docker",
+  "old": {
+    "label": "org.nixos.behemoth-containers",
+    "envDir": ".config/behemoth-containers",
+    "logFile": "Library/Logs/behemoth-containers.log",
+    "project": "behemoth"
+  }
+}

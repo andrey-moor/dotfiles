@@ -279,7 +279,6 @@ in
         ../../home/core.nix
         ../../home/dev.nix
         ../../home/darwin.nix
-        ../../home/dev/codex-gateway.nix
         ../../home/dev/copilot.nix
         ../../home/dev/herdr.nix
         ../../home/dev/hunk.nix

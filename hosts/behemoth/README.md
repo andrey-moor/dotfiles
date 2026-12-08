@@ -78,15 +78,69 @@ Codex --profile local ──► Bifrost (container, :8080) ──► LM Studio (
 | Gateway config | `config/containers/bifrost/config.json` |
 | Secret references | `config/containers/gateway.env.tpl`, `op://` pointers only |
 | The agent that applies it, and LM Studio's server | `modules/darwin/containers.nix` |
-| Codex profiles | `home/dev/codex-gateway.nix` |
+| The role's names: agent, secrets file, log | `config/containers/names.json` |
+| Codex profiles, imported by the role | `home/dev/codex-gateway.nix` |
+
+The role is not tied to this Mac. Its launchd agent is
+`org.nixos.containers`, the secrets file is
+`~/.config/containers-role/gateway.env`, the log is
+`~/Library/Logs/containers.log` and the Compose project is `containers`. The
+names `llm-gateway-behemoth` (the 1Password item) and `vk-behemoth` (the
+gateway's virtual key) are labels only and stay as they are.
 
 ### First setup, and after changing a key
 
 1. Paste the provider keys into the 1Password item `llm-gateway-behemoth`,
    vault Private. A provider with an empty key just does not work.
 2. `just gateway-secrets` renders them to
-   `~/.config/behemoth-containers/gateway.env`, readable by you only.
+   `~/.config/containers-role/gateway.env`, readable by you only.
 3. `just gateway-up` applies the Compose file. `just gateway-status` checks it.
+
+### Moving to the role's names
+
+Until December 2026 the role used names with `behemoth` in them: the agent
+`org.nixos.behemoth-containers`, the folder `~/.config/behemoth-containers`,
+the log `~/Library/Logs/behemoth-containers.log` and the Compose project
+`behemoth`. Do this once on behemoth, at the Mac, after the change is merged.
+1Password asks for approval in step 2.
+
+The gateway's database is the Docker volume `behemoth_bifrost-data`.
+`compose.yaml` names it explicitly, so the new project uses the same volume.
+It is the only volume. The project's network `behemoth_default` holds no data
+and is replaced by `containers_default`.
+
+`$docker` below is `/Applications/OrbStack.app/Contents/MacOS/xbin/docker`.
+
+1. `git pull`, then `just switch`. The switch loads `org.nixos.containers`
+   first. It finds no secrets file, writes that to
+   `~/Library/Logs/containers.log` and exits. Then the switch unloads and
+   deletes `org.nixos.behemoth-containers`. The old containers keep running,
+   so the gateway still answers. The Codex gateway profiles fail to log in
+   until step 2, because they read the new secrets file.
+2. `just gateway-secrets`. It writes `~/.config/containers-role/gateway.env`.
+3. `$docker compose -p behemoth down`. This stops the old gateway and removes
+   its container and network. It keeps the volume. Never add `-v`. The old
+   gateway must stop first, because both projects publish port 8080.
+4. `just gateway-up`, then `just gateway-logs`. Expect one warning: volume
+   `behemoth_bifrost-data` already exists but was created for project
+   `behemoth` (expected `containers`). It is harmless.
+5. `just gateway-status`. It should show `containers-bifrost-1` as healthy,
+   `/health: 200` and `LM Studio server: 200`. `$docker compose ls` lists
+   `containers` and no `behemoth`. `$docker volume ls` still lists
+   `behemoth_bifrost-data` and no `containers_bifrost-data`.
+6. One real request: `codex --profile local`.
+7. Remove what is left: `rm -r ~/.config/behemoth-containers` and
+   `rm ~/Library/Logs/behemoth-containers.log`.
+8. `just doctor`. It shows the agent `org.nixos.containers` as loaded,
+   `gateway-secrets` as ok and `leftovers: nothing is left from the old names`.
+   Each leftover it still finds is a `todo` line with the command to run.
+
+To go back before step 7: `$docker compose -p containers down`, check out
+the commit before the change, `just switch`. The old agent then starts the
+old project with the old secrets file.
+
+Once behemoth has moved, delete the `old` entry in `names.json`. Only
+`scripts/doctor` reads it.
 
 On a new Mac, open LM Studio once before the first login that should start
 its server. `~/.lmstudio/bin/lms` does not exist until then.
