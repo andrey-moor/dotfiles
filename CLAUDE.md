@@ -94,11 +94,10 @@ under a generated `theme` table.
 
 ### Parameterized Modules
 
-These 8 modules keep options, under their existing `modules.*` names. Hosts set values, imports still do the enabling. No module has an `enable` flag:
+These 7 modules keep options, under their existing `modules.*` names. Hosts set values, imports still do the enabling. No module has an `enable` flag:
 
 | Option path | What it configures |
 |-------------|--------------------|
-| `modules.darwin.homebrew` | `casks`, `brews`, `masApps` |
 | `modules.linux.intune` | `debug` |
 | `modules.linux.wayvnc` | `passwordFile`, `address` (no default, every host states it), `monitor` (the output passed as `--output`, null for wayvnc's choice), `gpu`, `renderCursor` |
 | `modules.nixos.desktop` | `monitor` (no default), `terminal`, `extraExecOnce` (the compositor, greeter and session) |
@@ -170,8 +169,9 @@ such a thing is added.
 
 **Homebrew:** formulae and casks are pinned by the `homebrew-core` and `homebrew-cask`
 flake inputs. `cleanup = "zap"` removes anything not declared, so a cask installed by hand
-with `brew install` disappears at the next switch. Declare it in the host file instead. An
-assertion in `modules/darwin/homebrew.nix` checks every declared cask and formula against
+with `brew install` disappears at the next switch. Declare it with `homebrew.casks` or
+`homebrew.brews` instead, in `modules/darwin/workstation.nix` when every workstation Mac
+should have it. An assertion in `modules/darwin/homebrew.nix` checks every declared cask and formula against
 the pinned taps at eval time, so an upstream rename fails CI, not the switch. A cask upgrade
 replaces an app that may still be running. The switch ends with a warning that names those apps
 (`scripts/stale-apps`), and each one must be quit and reopened.

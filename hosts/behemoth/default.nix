@@ -11,7 +11,6 @@
   imports = [
     ../../modules/darwin/default.nix
     ../../modules/darwin/containers.nix
-    ../../modules/darwin/homebrew.nix
     ../../modules/darwin/workstation.nix
     ../../modules/darwin/yubikey-share.nix
   ];

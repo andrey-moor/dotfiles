@@ -1,7 +1,7 @@
 # modules/darwin/workstation.nix -- what every workstation Mac shares
 #
-# A workstation Mac's host file imports default.nix (every Mac), homebrew.nix
-# and this file, then adds only what belongs to the machine: its names, the
+# A workstation Mac's host file imports default.nix (every Mac) and this file,
+# then adds only what belongs to the machine: its names, the
 # Linux builder's size and its host roles (containers, YubiKey sharing). Every
 # cask, formula and home-manager import here is shared by every workstation
 # Mac, by owner decision.
@@ -20,12 +20,16 @@ let
   user = config.system.primaryUser;
 in
 {
+  imports = [
+    ./homebrew.nix
+  ];
+
   # LM Studio (cask below) is the model runtime of the local gateway,
   # modules/darwin/containers.nix. Ollama was removed on 2026-11-16: the
   # nixpkgs build has no MLX engine, so it was the slower of the two and
   # needed its own copy of each model.
 
-  modules.darwin.homebrew = {
+  homebrew = {
     casks = [
       # Development
       "ghostty"
