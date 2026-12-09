@@ -249,6 +249,7 @@ management.
 | Permission | For | Why |
 |---|---|---|
 | App Management | The terminal that runs `just switch` (Ghostty) | home-manager updates the Nix apps in `~/Applications/Home Manager Apps`, and Homebrew replaces apps when it upgrades a cask. Without it the switch stops with a message. The first switch does not need it, see step 3. |
+| Full Disk Access | `/usr/local/bin/determinate-nixd` | The Nix daemon must be allowed to delete packages that hold an app bundle. Without it a garbage collection stops with "Operation not permitted" and leaves a broken path that only `sudo rm` clears (seen twice on behemoth on 2026-12-08). Click +, press Cmd+Shift+G, type the path, then turn the switch on. App Management does not take a plain program. The grant applies after `sudo launchctl kickstart -k system/systems.determinate.nix-daemon`. |
 | Input Monitoring, driver extension | Karabiner-Elements | Key remapping |
 | Network extension | Little Snitch, Tailscale | Each app prompts on first launch. Mullvad showed no system extension on behemoth on 2026-12-07. |
 | Camera extension | OBS, Imaging Edge Webcam | Their virtual cameras. Only if you use them. On behemoth both wait for approval. |
