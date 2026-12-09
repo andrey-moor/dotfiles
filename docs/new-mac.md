@@ -289,7 +289,7 @@ prints. To change the lists, see `config/little-snitch/README.md`.
 
 Tested on behemoth on 2026-12-08 with Little Snitch 7.0, by hand with the CLI:
 the seed restored to the factory rules plus the Apple Apps group, with all
-five lists subscribed and updated. Restoring the full backup afterwards
+five lists of that day subscribed and updated. Restoring the full backup afterwards
 brought every rule back. Unverified on a blank Mac: whether a restore works
 before the network extension is allowed, and which dialogs the first launch
 shows.

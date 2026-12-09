@@ -1,0 +1,22 @@
+name: lists
+
+# The Little Snitch seed names blocklists by address. A publisher can move a
+# list, and Little Snitch then keeps an old copy without a word. This check
+# runs every week, and whenever the seed or the check changes. It is not a
+# required check, because a path filter reports nothing on other pull requests.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  pull_request:
+    paths:
+      - config/little-snitch/**
+      - scripts/check-list-urls
+      - .github/workflows/lists.yaml
+  workflow_dispatch:
+
+jobs:
+  list-urls:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - run: scripts/check-list-urls
