@@ -583,6 +583,19 @@ extension karabiner-elements org.pqrs.Karabiner-DriverKit-VirtualHIDDevice Karab
 extension obs com.obsproject.obs-studio.mac-camera-extension OBS "Camera Extensions"
 extension imaging-edge com.sony.imagingedge.iew.CameraExt "Imaging Edge Webcam" "Camera Extensions"
 
+# Little Snitch keeps its rules and lists in a file only root can read, and
+# its CLI runs as root only. Its preference files in ~/Library hold window
+# state. So doctor can check that scripts/little-snitch has its CLI, not the
+# lists.
+if cfg_has '.casks | map(sub(".*/"; ""))' little-snitch; then
+  ls_cli="/Applications/Little Snitch.app/Contents/Components/littlesnitch"
+  if [ ! -x "$ls_cli" ]; then
+    say fail little-snitch "$ls_cli is missing. Run: just switch"
+  else
+    say skip little-snitch "reading the subscribed lists needs root. Run: just ls-status"
+  fi
+fi
+
 # Privacy permissions live in two TCC databases. A terminal can read them only
 # with Full Disk Access. Without it, each check is a todo to confirm by hand.
 # tcc <db> <service> <client> <cask> <app> <pane> <why>
@@ -614,7 +627,7 @@ Not checked, do these by hand once (docs/new-mac.md, Sign-ins):
   - Google Cloud and Azure: gcloud auth login, az login
   - the accounts inside Raycast, Obsidian, Craft, Fantastical, Granola,
     Things, Parallels, Little Snitch, Mullvad and ChatGPT
-  - Raycast and Little Snitch settings from their export files
+  - Raycast settings from its export file
 EOF
 fi
 
