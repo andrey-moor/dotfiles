@@ -1,0 +1,77 @@
+{
+  "globalDefaults": {
+    "allowCommandLineAccess": 1
+  },
+  "groups": {
+    "aaaaac": {
+      "isActive": true,
+      "type": "builtinMacOSServices",
+      "updateInterval": 86400
+    },
+    "aaaaad": {
+      "isActive": true,
+      "type": "builtinICloudServices",
+      "updateInterval": 86400
+    },
+    "mANwxn": {
+      "disableNewAllowRules": true,
+      "factoryDescription": "A medium-sized version of the TIF list, built for ad blockers that struggle with the full-size version. Includes only the most important feeds.",
+      "factoryName": "HaGeZi's Threat Intelligence Feeds - medium version (best for browser/mobile ad blockers)",
+      "isActive": true,
+      "loadFromURL": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.medium-onlydomains.txt",
+      "type": "loadedFromURL",
+      "updateInterval": 86400,
+      "wasBlocklistOnLastUpdate": true
+    },
+    "sAMrvC": {
+      "featuredBlocklistUUID": "2C695F53-B065-4E1A-9A14-1E6AC0979190",
+      "isActive": true,
+      "type": "loadedFromFile",
+      "updateInterval": 86400,
+      "userProvidedDescription": "The “Apple Apps” rule group contains rules for all apps developed by Apple that were installed at the time when the group was created. Enable this group to allow network access for all these apps.",
+      "userProvidedName": "Apple Apps"
+    },
+    "twvJMD": {
+      "disableNewAllowRules": true,
+      "factoryDescription": "https://github.com/ph00lt0/blocklist",
+      "factoryName": "ph00lt0 - blocklist",
+      "isActive": true,
+      "loadFromURL": "https://raw.githubusercontent.com/ph00lt0/blocklist/master/little-snitch-blocklist.lsrules",
+      "type": "loadedFromURL",
+      "updateInterval": 86400,
+      "wasBlocklistOnLastUpdate": true
+    },
+    "wNlJxD": {
+      "disableNewAllowRules": true,
+      "factoryDescription": "Sweeper - Aggressive cleans the Internet and protects your privacy! Blocks Ads, Affiliate, Tracking, Metrics, Telemetry, Phishing, Malware, Scam, Fake, Crytojacking and other \"Crap\".",
+      "factoryName": "HaGeZi's Pro++ DNS Blocklist",
+      "isActive": true,
+      "loadFromURL": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/hosts/pro.plus.txt",
+      "type": "loadedFromURL",
+      "updateInterval": 86400,
+      "wasBlocklistOnLastUpdate": true
+    },
+    "xDrfoi": {
+      "disableNewAllowRules": true,
+      "factoryDescription": "Blocks adult content.",
+      "factoryName": "HaGeZi's NSFW - blocks adult content!",
+      "isActive": true,
+      "loadFromURL": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/nsfw.txt",
+      "type": "loadedFromURL",
+      "updateInterval": 86400,
+      "wasBlocklistOnLastUpdate": true
+    },
+    "zkNbiD": {
+      "disableNewAllowRules": true,
+      "factoryDescription": "This blocklist targets fake stores, fake streaming sites, rip-offs, subscription traps, and similar scams.",
+      "factoryName": "HaGeZi's Fake - blocks scams, traps, and fake sites!",
+      "isActive": true,
+      "loadFromURL": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/fake-onlydomains.txt",
+      "type": "loadedFromURL",
+      "updateInterval": 86400,
+      "wasBlocklistOnLastUpdate": true
+    }
+  },
+  "rules": [],
+  "users": []
+}
