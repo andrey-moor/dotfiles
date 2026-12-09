@@ -22,7 +22,7 @@ to rocinante) and the native Linux builder.
 
 ## Lending the YubiKey to rocinante
 
-rocinante has no YubiKey, and Entra sign-in there needs one. The key stays
+rocinante has no YubiKey of its own. Sign-ins there that ask for one use this Mac's key. The key stays
 plugged into this Mac and travels over VirtualHere.
 
 ```bash
@@ -57,6 +57,31 @@ Three things to know:
   `just yubikey-back` when you are done.
 
 Logs: `/var/log/vhusbd.log` here, `journalctl -u vhclient` on rocinante.
+
+## Opening rocinante's desktop
+
+rocinante's wayvnc listens on its own loopback only, so the connection goes
+through an ssh tunnel. One command opens the tunnel and the viewer:
+
+```bash
+just vnc            # tunnel, then TigerVNC on 127.0.0.1:5901
+just vnc status     # tunnel, server and lock state
+just vnc unlock     # unlock the remote screen without its password
+just vnc down       # close the tunnel
+```
+
+`scripts/vnc` reads the password from the sops secret `wayvnc-rocinante` and
+hands it to the viewer through its environment. It is not printed, not on a
+command line and not on the clipboard. The tunnel is its own ssh connection
+with a control socket under `~/Library/Caches/dotfiles`, so `down` and
+`status` find it.
+
+`unlock` asks the remote hyprlock to let go. Anyone who can ssh to rocinante
+as you can do that already. It is a separate command so it never happens by
+accident.
+
+The tunnel ends when this Mac sleeps or the connection drops. Run `just vnc`
+again.
 
 ## Local models and the LLM gateway
 

@@ -1,6 +1,6 @@
 # modules/darwin/yubikey-share.nix -- lend this Mac's YubiKey to a Linux host
 #
-# rocinante has no YubiKey of its own, and sign-in there needs one. VirtualHere
+# rocinante has no YubiKey of its own, and some sign-ins there ask for one. VirtualHere
 # carries the key over the network: a server here, a client on the Linux host.
 # `scripts/yubikey` drives both ends (`just yubikey`, `just yubikey-back`).
 #
