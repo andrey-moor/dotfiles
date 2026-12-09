@@ -46,6 +46,11 @@ against it: the running system, casks, fonts, every declared
 sign-ins it can detect, extensions and permissions. Each line is `ok`,
 `todo`, `fail` or `skip`. Nobody has run it on a blank Mac yet.
 
+Little Snitch's list subscriptions come from `config/little-snitch/seed.lsbackup`.
+After the app's network extension is allowed and its Terminal access is on,
+`just ls-seed` restores them and `just ls-status` shows them. The runbook,
+section Little Snitch lists, has the order.
+
 Where a Mac's settings live: `modules/darwin/default.nix` holds what every
 Mac needs (Determinate Nix, the user, the login shell).
 `modules/darwin/workstation.nix` holds the desktop settings, fonts, casks and
@@ -94,6 +99,8 @@ If needed, add an ssh alias in `home/shell/ssh.nix`, and a key and a rule in
 just switch      # Apply this machine's configuration
 just build       # Build without applying
 just doctor      # Check this Mac against the config, list what is left (read-only)
+just ls-seed     # Back up Little Snitch, then restore the list subscriptions (sudo)
+just ls-status   # Show Little Snitch's subscribed lists and rule counts (sudo)
 just update      # Update flake inputs (nixpkgs, etc.)
 just clean       # Delete old generations (removes the rollback)
 just fmt         # Format nix files (nixfmt)
@@ -209,8 +216,8 @@ Neovim/nushell/alacritty configs are symlinked from `config/` by the home-manage
 ├── modules/nixos/         # NixOS system modules and the Hyprland desktop (rocinante)
 ├── overlays/              # nixpkgs overlays
 ├── packages/              # Local package definitions
-├── config/                # Mutable configs (nvim, nushell, alacritty, karabiner, containers)
-├── scripts/               # Helpers: host, bootstrap, switch, build, doctor, lint, yubikey
+├── config/                # Mutable configs (nvim, nushell, alacritty, karabiner, containers), the Little Snitch seed
+├── scripts/               # Helpers: host, bootstrap, switch, build, doctor, lint, yubikey, little-snitch
 ├── tests/                 # Eval tests (theme, imports, hostnames, fixtures), the hosts/ fixtures, rocinante's VM tests
 ├── docs/new-mac.md        # New-Mac runbook
 ├── justfile               # Command runner

@@ -8,6 +8,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 just switch          # Build and apply this machine's configuration
 just build           # Build without applying
 just doctor          # Read-only check of this Mac against the config: ok, todo, fail, skip
+just ls-seed         # Back up Little Snitch, restore the list subscriptions (sudo)
+just ls-status       # Little Snitch's subscribed lists and rule counts (sudo)
 just update          # Update flake inputs (nixpkgs, etc.)
 just fmt             # Format nix files (nixfmt over `git ls-files '*.nix'`)
 just lint            # Same gate as CI: nixfmt --check + statix + deadnix + shellcheck + actionlint
@@ -178,6 +180,14 @@ editing it. The manual and App Store apps it expects are the runbook table rows 
 `/Applications/...app` cell. It must stay bash 3.2, sudo-free and silent about secrets
 (exit codes, counts and file existence only). `hosts/behemoth/README.md` lists only what differs on behemoth:
 its host roles, the Linux builder and Mullvad.
+
+**Little Snitch:** `config/little-snitch/seed.lsbackup` holds the subscribed lists and rule
+groups, no rules. `scripts/little-snitch` (`just ls-seed`, `just ls-status`) restores and reads it
+through the app's CLI, which needs root and "Allow access via Terminal". A restore replaces the
+whole configuration, so `seed` backs up to `~/Library/Application Support/dotfiles/little-snitch/`
+first and refuses when the model holds rules made on the Mac, unless `--replace`. `export-seed`
+regenerates the seed and refuses non-https URLs and keys the current seed lacks, so nothing
+private reaches this public repo. `DRY_RUN=1` with `LS_MODEL_FILE=<json>` tests it without root.
 
 **Homebrew:** formulae and casks are pinned by the `homebrew-core` and `homebrew-cask`
 flake inputs. `cleanup = "zap"` removes anything not declared, so a cask installed by hand
