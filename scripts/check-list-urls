@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Check that every list address in the Little Snitch seed still answers.
+# A list that moves leaves Little Snitch blocking with an old copy and saying
+# nothing: one did from 2026-08 to 2026-12. CI runs this every week.
+#
+#   scripts/check-list-urls [seed file]
+#
+# Each address must answer 200 and send at least MIN_BYTES, by default
+# 500000. The smallest list in the seed is about 1.7 MB.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+seed=${1:-$root/config/little-snitch/seed.lsbackup}
+min=${MIN_BYTES:-500000}
+
+say() { printf '%s\n' "$*" >&2; }
+
+[ -r "$seed" ] || {
+  say "error: no seed file at $seed"
+  exit 1
+}
+
+urls=$(jq -r '.groups[] | select(.type == "loadedFromURL") | .loadFromURL' "$seed")
+[ -n "$urls" ] || {
+  say "error: the seed names no list address"
+  exit 1
+}
+
+bad=0
+while IFS= read -r url; do
+  result=$(curl -sL -o /dev/null -m 120 -w '%{http_code} %{size_download}' "$url" || true)
+  code=${result%% *}
+  bytes=${result##* }
+  if [ "$code" = 200 ] && [ "${bytes:-0}" -ge "$min" ]; then
+    printf 'ok    %s bytes  %s\n' "$bytes" "$url"
+  else
+    printf 'fail  status %s, %s bytes  %s\n' "${code:-none}" "${bytes:-0}" "$url"
+    bad=1
+  fi
+done <<< "$urls"
+
+exit "$bad"

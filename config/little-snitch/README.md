@@ -7,7 +7,7 @@ pre-seed a machine. It holds:
 - `globalDefaults.allowCommandLineAccess`, so the CLI keeps working after the
   restore
 - the rule groups: the two built-in groups, "Apple Apps" from a vendor
-  featured list, and five blocklists loaded from public `https://` URLs, with
+  featured list, and three blocklists loaded from public `https://` URLs, with
   their vendor names and descriptions
 - `rules: []` and `users: []`
 
@@ -19,7 +19,26 @@ public, so it must stay that way.
 From a full export of behemoth's model on 2026-12-08 (Little Snitch 7.0),
 keeping only the groups and dropping the keys that record their last update.
 Restoring it on behemoth left the 20 factory rules, the 4 rules of the Apple
-Apps group and all five lists subscribed, each with a successful update.
+Apps group and all five lists of that day subscribed, each with a successful update.
+
+## The lists
+
+Chosen on 2026-12-09, all from HaGeZi's main repository in the `wildcard`
+"only domains" format. Little Snitch's help says a domain list blocks the
+domain and every host name in it. The addresses use the jsDelivr form that
+HaGeZi's README and Little Snitch's own list picker use.
+
+| List | What it blocks |
+|---|---|
+| Pro++ | Ads, trackers, telemetry and crash reporters, analytics vendors included |
+| Threat Intelligence Feeds, medium | Malware, phishing and scam hosts |
+| NSFW | Adult content |
+
+The earlier Pro++ address used the `hosts` format, which HaGeZi moved to a
+legacy repository on 2026-08-01, so the list stopped updating. The Fake list
+went because Pro++ contains all of it. The ph00lt0 rule file went because it
+blocks whole hosting and tooling domains. `scripts/check-list-urls` fails when
+an address in the seed stops answering, and CI runs it every week.
 
 ## Using it
 
