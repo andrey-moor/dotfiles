@@ -453,16 +453,44 @@ PATH=/nix/var/nix/profiles/default/bin:\$PATH scripts/bootstrap $HOST"
 }
 
 # Step 4: log out and back in. The image logs admin in at boot, so a restart
-# is a new login. It waits until the login session runs.
+# is a new login. It waits until the login session runs and has loaded every
+# agent in ~/Library/LaunchAgents. The session answers before its agents are
+# loaded: on 2026-12-09 the doctor ran in that gap and saw one agent missing.
 do_relogin() {
-  run "$TART" stop "$vm" --timeout 120
+  # Shut down from inside the guest. `tart stop` waited out its 120 seconds
+  # and then killed the VM, which lost the files the bootstrap had written
+  # last: ~/Library/LaunchAgents and home-manager's generation link
+  # (2026-12-09). From inside, the guest syncs and stops in about 20 seconds.
+  if dry; then
+    printf 'guest: sync, sudo shutdown -h now, then wait for the VM to stop\n'
+  else
+    guest 'sync; sudo shutdown -h now' > /dev/null 2>&1 || true
+    local _
+    for _ in $(seq 1 60); do
+      "$TART" list --source local --format json 2> /dev/null |
+        /usr/bin/jq -e --arg n "$vm" 'any(.[]; .Name == $n and .State == "stopped")' > /dev/null && break
+      sleep 2
+    done
+  fi
+  # Only for a guest that is still up. tart reports an error for a VM that
+  # has already stopped, which is the normal case here.
+  run "$TART" stop "$vm" --timeout 30 > /dev/null 2>&1 || true
   start_vm
   wait_ssh
-  guest 'for _ in $(seq 1 60); do
-  launchctl print "gui/$(id -u)" > /dev/null 2>&1 && exit 0
+  guest 'uid=$(id -u)
+for _ in $(seq 1 90); do
+  if launchctl print "gui/$uid" > /dev/null 2>&1; then
+    missing=
+    for plist in "$HOME"/Library/LaunchAgents/*.plist; do
+      [ -e "$plist" ] || continue
+      label=$(basename "$plist" .plist)
+      launchctl print "gui/$uid/$label" > /dev/null 2>&1 || missing="$missing $label"
+    done
+    [ -z "$missing" ] && exit 0
+  fi
   sleep 2
 done
-echo "no login session for $(id -un) after 2 minutes"
+echo "after 3 minutes: no login session for $(id -un), or agents not loaded:${missing:-}"
 exit 1'
 }
 
