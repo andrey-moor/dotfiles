@@ -616,6 +616,21 @@ tcc "$home/Library/Application Support/com.apple.TCC/TCC.db" kTCCServiceSystemPo
 tcc "/Library/Application Support/com.apple.TCC/TCC.db" kTCCServiceListenEvent \
   org.pqrs.Karabiner-Core-Service karabiner-elements "Karabiner-Core-Service" "Input Monitoring" "key remapping"
 
+# The Nix daemon deletes packages during a garbage collection. macOS guards
+# app bundles, so without Full Disk Access the daemon fails on a package that
+# holds one and leaves a broken store path.
+nixd=/usr/local/bin/determinate-nixd
+if [ -x "$nixd" ]; then
+  if ! value=$(sqlite3 -readonly "file:/Library/Application Support/com.apple.TCC/TCC.db?mode=ro" \
+    "select auth_value from access where service = 'kTCCServiceSystemPolicyAllFiles' and client = '$nixd'" 2>/dev/null); then
+    say todo "permission Full Disk Access" "this terminal cannot read the permission list. Confirm by hand: System Settings, Privacy & Security, Full Disk Access: determinate-nixd is on (garbage collection of app bundles)"
+  elif [ "$value" = 2 ]; then
+    say ok "permission Full Disk Access" "determinate-nixd is allowed"
+  else
+    say todo "permission Full Disk Access" "System Settings, Privacy & Security, Full Disk Access: add $nixd and turn it on (garbage collection of app bundles, docs/new-mac.md)"
+  fi
+fi
+
 # --- the end ------------------------------------------------------------------
 
 if [ "$(cfg .homebrew)" = true ]; then

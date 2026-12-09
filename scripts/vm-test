@@ -82,6 +82,7 @@ extension OBS
 extension Tailscale
 github-cli
 permission App Management
+permission Full Disk Access
 permission Input Monitoring
 ssh-agent
 tailscale'
