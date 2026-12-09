@@ -95,6 +95,16 @@ yubikey-back host="rocinante":
 yubikey-status host="rocinante":
     scripts/yubikey status {{host}}
 
+# Back up Little Snitch, then restore the list subscriptions in config/little-snitch (--replace: drop this Mac's rules)
+[group('little-snitch')]
+ls-seed *flags:
+    scripts/little-snitch seed {{flags}}
+
+# Show Little Snitch's subscribed lists and rule counts
+[group('little-snitch')]
+ls-status:
+    scripts/little-snitch status
+
 # Render the gateway's secrets from 1Password (run again after changing a key)
 [group('gateway')]
 gateway-secrets:

@@ -97,6 +97,7 @@ in `README.md` describes both.
    names the place to click. The sections below hold the detail: Manual
    installs, Sign-ins, Permissions, Config that is not in this repo, then what
    the host's own README adds. Doctor ends with the few steps it cannot check.
+   For Little Snitch, follow Little Snitch lists below.
 
 From then on, `just switch` applies changes. Only the owner runs it.
 
@@ -257,12 +258,47 @@ Monitoring only when the terminal has Full Disk Access, because only then can
 it read the permission lists. Otherwise it prints them as `todo` to confirm by
 hand.
 
+## Little Snitch lists
+
+`config/little-snitch/seed.lsbackup` holds the subscribed blocklists and the
+rule groups, with no rules. Rules from another Mac are not carried over, on
+purpose. `scripts/little-snitch` restores the seed. A restore replaces Little
+Snitch's whole configuration, so the script first saves the current one to
+`~/Library/Application Support/dotfiles/little-snitch/` and stops when it
+holds rules made on this Mac. Do these in order:
+
+1. **Open Little Snitch** from `/Applications` and allow its network
+   extension when macOS asks, or in System Settings, General, Login Items &
+   Extensions, Network Extensions. Enter the licence.
+2. **Turn on Terminal access.** Little Snitch, Settings, Security: turn on
+   "Allow access via Terminal". A fresh install has it off, and the CLI needs
+   it.
+3. **Run `just ls-seed`.** It asks for the account password, because the CLI
+   runs as root. It backs up, restores the seed, waits up to a minute for the
+   lists to update and prints one line per list. It exits non-zero when a list
+   is missing or inactive.
+4. **Check with `just ls-status`**, then or any time later. It prints each
+   list, whether it is active and whether its last update worked, and the
+   number of rules by origin.
+
+`just doctor` cannot read the lists, because only root can. It prints a `skip`
+line that names `just ls-status`.
+
+To undo a seed, run the `scripts/little-snitch rollback <backup>` command it
+prints. To change the lists, see `config/little-snitch/README.md`.
+
+Tested on behemoth on 2026-12-08 with Little Snitch 7.0, by hand with the CLI:
+the seed restored to the factory rules plus the Apple Apps group, with all
+five lists subscribed and updated. Restoring the full backup afterwards
+brought every rule back. Unverified on a blank Mac: whether a restore works
+before the network extension is allowed, and which dialogs the first launch
+shows.
+
 ## Config that is not in this repo
 
 | What | Where it lives | How to carry it over |
 |---|---|---|
 | Raycast settings and extensions | Raycast's own store | Raycast Settings, Advanced, Export and Import |
-| Little Snitch rules | Little Snitch | Its own backup and restore |
 | Extra SSH hosts | `~/.ssh/extra_config` | Copy by hand. It is private, and this repo is public. |
 | Codex provider config | `~/.codex/config.toml`, `~/.codex/azure.config.toml`, `~/.codex/model-catalog.json` | Copy by hand. They name a private Azure endpoint, and this repo is public. |
 | Project LaunchAgents | `~/Library/LaunchAgents/com.andreym.*.plist` | Each belongs to a project, which installs it. One of them expects an npm-installed `codex` at `/opt/homebrew/bin/codex`. |

@@ -1,0 +1,314 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2016  # the $ in single quotes is jq code
+# Give this Mac's Little Snitch the list subscriptions in
+# config/little-snitch/seed.lsbackup, and check them. The just recipes ls-*
+# run it. config/little-snitch/README.md explains the seed.
+#
+#   scripts/little-snitch seed [--replace]  back up the model, restore the seed
+#   scripts/little-snitch status            the subscribed lists and rule counts
+#   scripts/little-snitch export-seed       write the seed from this Mac's model
+#   scripts/little-snitch rollback <file>   restore a backup that seed made
+#
+# A restore replaces the whole configuration. It does not merge. seed first
+# exports the model to ~/Library/Application Support/dotfiles/little-snitch/
+# and stops when the model holds rules made on this Mac, unless --replace is
+# given. The backup holds every rule and is private. It never goes in the repo.
+#
+# The Little Snitch CLI needs root, and "Allow access via Terminal" on in
+# Little Snitch, Settings, Security. Every call to it uses sudo. Run this
+# script as yourself, not as root.
+#
+#   DRY_RUN=1          print the CLI commands instead of running them
+#   LS_MODEL_FILE=f    for tests, with DRY_RUN=1: read the model from the JSON
+#                      file f instead of exporting it with the CLI
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+seed_file="$root/config/little-snitch/seed.lsbackup"
+cli="/Applications/Little Snitch.app/Contents/Components/littlesnitch"
+jq=/usr/bin/jq
+backup_dir="$HOME/Library/Application Support/dotfiles/little-snitch"
+
+usage() {
+  sed -n '7,10p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 64
+}
+
+say() { printf '%s\n' "$*" >&2; }
+die() {
+  say "error: $*"
+  exit 1
+}
+
+[ "$(id -u)" != 0 ] || die "run this as yourself, not as root. It calls sudo itself."
+[ -z "${LS_MODEL_FILE:-}" ] || [ -n "${DRY_RUN:-}" ] || die "LS_MODEL_FILE is for tests. Set DRY_RUN=1 with it."
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+dry() { [ -n "${DRY_RUN:-}" ]; }
+# A dry run without LS_MODEL_FILE has no model to read.
+have_model() { [ -n "${LS_MODEL_FILE:-}" ] || ! dry; }
+
+# --- the CLI ----------------------------------------------------------------
+
+# ls_cli <command> [args]: the only way this script calls the CLI. stdout is
+# the CLI's own. The error texts matched below are the ones in the CLI binary
+# of Little Snitch 7.0 (strings on Contents/Components/littlesnitch).
+ls_cli() {
+  if dry; then
+    local line
+    line=$(printf '%q ' sudo "$cli" "$@")
+    printf '%s\n' "${line% }"
+    return 0
+  fi
+  [ -x "$cli" ] || die "$cli is missing. Install Little Snitch with: just switch"
+  local status=0
+  sudo "$cli" "$@" 2> "$work/cli.err" || status=$?
+  if grep -q -e 'not authorized to make changes' -e 'Please enable access' "$work/cli.err"; then
+    die "Terminal access is off. Open Little Snitch, Settings, Security and turn on \"Allow access via Terminal\". Then run this again."
+  fi
+  if grep -q 'Could not connect to daemon' "$work/cli.err"; then
+    die "the CLI cannot reach Little Snitch. Open Little Snitch once and allow its network extension in System Settings, General, Login Items & Extensions, Network Extensions."
+  fi
+  if [ "$status" != 0 ]; then
+    cat "$work/cli.err" >&2
+    die "littlesnitch $1 failed with status $status"
+  fi
+}
+
+# export_model <file>: the whole model as JSON, readable by this user only.
+export_model() {
+  if [ -n "${LS_MODEL_FILE:-}" ]; then
+    cp "$LS_MODEL_FILE" "$1"
+  elif dry; then
+    ls_cli export-model
+    return 0
+  else
+    (
+      umask 077
+      ls_cli export-model > "$1"
+    )
+  fi
+  "$jq" -e 'type == "object"' "$1" > /dev/null 2>&1 || die "the exported model is not a JSON object"
+}
+
+# restore <file>: replace the whole configuration with the file. -t keeps
+# Terminal access on. The CLI's own output is not shown, because it may name
+# rules. On failure ls_cli shows the error.
+restore() {
+  if dry; then
+    ls_cli restore-model -t "$1"
+  else
+    ls_cli restore-model -t "$1" > "$work/restore.out"
+  fi
+}
+
+# --- reading a model --------------------------------------------------------
+
+# Rules can sit at the top level or inside users and groups, so every array
+# named "rules" counts. The origins come from the CLI binary. A seed restored
+# on a clean model left only factory and ruleImport (rules a group file
+# brought).
+rules='[.. | objects | select(has("rules")) | .rules | arrays | .[] | objects]'
+local_rules="$rules"' | map(select((.origin // "none") as $o | ["factory", "ruleImport"] | index($o) | not)) | length'
+
+# The state of a list's last update, from the keys in the CLI binary.
+state='
+def state:
+  if (.lastUpdateError // "") != "" then "update failed"
+  elif .lastSuccessfulUpdate != null and (.lastFailedUpdate == null or .lastFailedUpdate < .lastSuccessfulUpdate) then "updated"
+  elif .lastFailedUpdate != null then "update failed"
+  else "not updated yet" end;
+def lists: (.groups // {}) | [.[] | select(.type == "loadedFromURL")];
+'
+
+# print_lists <model>: one line per subscribed URL, then each seed URL that
+# is missing. Exit 1 when a seed URL is missing or inactive.
+print_lists() {
+  "$jq" -r --slurpfile seed "$seed_file" "$state"'
+    lists as $have
+    | ($seed[0] | lists | map(.loadFromURL)) as $want
+    | ($have[] | .loadFromURL as $u
+        | [(if .isActive == true then "active" else "inactive" end), state,
+          (if ($want | index($u)) != null then "seed" else "extra" end), $u]),
+      ($want - ($have | map(.loadFromURL)) | .[] | ["missing", "-", "seed", .])
+    | @tsv' "$1" | while IFS=$'\t' read -r active update origin url; do
+    printf '%-9s %-16s %-6s %s\n' "$active" "$update" "$origin" "$url"
+  done
+  "$jq" -e --slurpfile seed "$seed_file" "$state"'
+    lists as $have
+    | $seed[0] | lists | all(.loadFromURL as $u | $have | any(.loadFromURL == $u and .isActive == true))
+  ' "$1" > /dev/null
+}
+
+# every_list_updated <model>: each seed URL has an update result, good or bad.
+every_list_updated() {
+  "$jq" -e --slurpfile seed "$seed_file" "$state"'
+    lists as $have
+    | $seed[0] | lists | all(.loadFromURL as $u | $have | any(.loadFromURL == $u and state != "not updated yet"))
+  ' "$1" > /dev/null
+}
+
+print_rules() {
+  printf 'rules: %s\n' "$("$jq" "$rules | length" "$1")"
+  "$jq" -r "$rules"' | group_by(.origin // "none") | .[] | "  \(.[0].origin // "none"): \(length)"' "$1"
+}
+
+# --- subcommands ------------------------------------------------------------
+
+seed() {
+  local replace=$1 model="$work/model.json" backup total mine _
+  backup="$backup_dir/model-$(date +%Y%m%d-%H%M%S).lsbackup"
+
+  export_model "$model"
+  if ! have_model; then
+    say "dry run: no model to check. Set LS_MODEL_FILE to test the check."
+  else
+    if dry; then
+      say "dry run: would back up the model to $backup"
+    else
+      mkdir -p "$backup_dir"
+      chmod 700 "$backup_dir"
+      install -m 600 "$model" "$backup"
+      say "backup of the current model: $backup"
+    fi
+    total=$("$jq" "$rules | length" "$model")
+    mine=$("$jq" "$local_rules" "$model")
+    if [ "$mine" != 0 ] && [ "$replace" != 1 ]; then
+      die "the model holds $total rules, and $mine of them were made on this Mac (origin other than factory and ruleImport). A restore replaces the whole configuration, so all $total rules and every rule group not in the seed would be lost. The backup is $backup. To restore the seed anyway, run: scripts/little-snitch seed --replace"
+    fi
+    if [ "$mine" != 0 ]; then
+      say "--replace: the restore drops $mine rules made on this Mac. The backup keeps them."
+    fi
+  fi
+
+  restore "$seed_file"
+  if ! have_model; then
+    say "dry run: would export the model again and check every list in the seed"
+    return 0
+  fi
+  dry || say "restored the seed. Waiting for the lists to update..."
+
+  # The lists update after the restore. Wait up to a minute for each to have
+  # a result. A test model is read once.
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    dry || sleep 5
+    export_model "$model"
+    every_list_updated "$model" && break
+    [ -z "${LS_MODEL_FILE:-}" ] || break
+  done
+  if print_lists "$model"; then
+    say "every list in the seed is subscribed and active."
+  else
+    say "error: a list in the seed is missing or inactive."
+    say "To go back to the model before the seed, run: scripts/little-snitch rollback '$backup'"
+    exit 1
+  fi
+  dry || say "To go back to the model before the seed, run: scripts/little-snitch rollback '$backup'"
+}
+
+status() {
+  local model="$work/model.json"
+  export_model "$model"
+  if ! have_model; then
+    say "dry run: no model to show."
+    return 0
+  fi
+  print_lists "$model" || true
+  print_rules "$model"
+}
+
+export_seed() {
+  local model="$work/model.json" new="$work/seed.json" bad extra
+  export_model "$model"
+  if ! have_model; then
+    say "dry run: no model to read. Set LS_MODEL_FILE to test the filters."
+    return 0
+  fi
+
+  # Keep the rule groups and lists, without the keys that record their
+  # last update and without rules. No users. globalDefaults stays as in the
+  # seed.
+  "$jq" -S --slurpfile seed "$seed_file" '{
+    globalDefaults: $seed[0].globalDefaults,
+    groups: ((.groups // {})
+      | with_entries(select((.value.type // "" | tostring) as $t
+          | $t == "loadedFromURL" or $t == "loadedFromFile" or ($t | startswith("builtin"))))
+      | map_values(with_entries(select(((.key | startswith("last")) or .key == "rules") | not)))),
+    rules: [],
+    users: []
+  }' "$model" > "$new"
+
+  bad=$("$jq" -r '
+    ([.. | strings | select(test("^[A-Za-z][A-Za-z0-9+.-]*://")) | select(startswith("https://") | not)]
+      + [.groups[] | select(.type == "loadedFromURL") | .loadFromURL
+          | select(type != "string" or (startswith("https://") | not)) | tostring])
+    | unique | .[]' "$new")
+  if [ -n "$bad" ]; then
+    say "error: these URLs are not https://, so the seed was not written:"
+    printf '%s\n' "$bad" | sed 's/^/  /' >&2
+    exit 1
+  fi
+
+  # Every key path in the new seed must be one the current seed has. Group
+  # ids differ between models, so they count as one.
+  extra=$("$jq" -r --slurpfile seed "$seed_file" '
+    def shape: [paths | map(if type == "number" then "[]" else . end)
+      | if .[0] == "groups" and length > 1 then .[1] = "*" else . end | join(".")] | unique;
+    (shape - ($seed[0] | shape)) | .[]' "$new")
+  if [ -n "$extra" ]; then
+    say "error: the new seed has keys the current seed does not, so it was not written:"
+    printf '%s\n' "$extra" | sed 's/^/  /' >&2
+    say "If a key is safe to publish, add it to $seed_file by hand first."
+    exit 1
+  fi
+
+  if cmp -s "$new" "$seed_file"; then
+    say "the seed is unchanged."
+    return 0
+  fi
+  "$jq" -r -n --slurpfile old "$seed_file" --slurpfile new "$new" '
+    def urls: [.groups[] | select(.type == "loadedFromURL") | .loadFromURL];
+    ($new[0] | urls) as $n | ($old[0] | urls) as $o
+    | (($n - $o)[] | "added   \(.)"), (($o - $n)[] | "removed \(.)")' >&2
+  if dry; then
+    say "dry run: would write $seed_file"
+  else
+    cp "$new" "$seed_file"
+    say "wrote $seed_file. Review it with: git diff"
+  fi
+}
+
+rollback() {
+  local file=$1
+  [ -f "$file" ] || die "no such file: $file"
+  "$jq" -e '(.groups | type) == "object"' "$file" > /dev/null 2>&1 ||
+    die "$file is not a Little Snitch backup"
+  say "restoring $file: $("$jq" "$rules | length" "$file") rules. This replaces the whole configuration."
+  restore "$file"
+  dry || say "restored. Check with: just ls-status"
+}
+
+case "${1:-}" in
+  seed)
+    case "${2:-}" in
+      "") seed 0 ;;
+      --replace) seed 1 ;;
+      *) usage ;;
+    esac
+    ;;
+  status)
+    [ $# = 1 ] || usage
+    status
+    ;;
+  export-seed)
+    [ $# = 1 ] || usage
+    export_seed
+    ;;
+  rollback)
+    [ $# = 2 ] || usage
+    rollback "$2"
+    ;;
+  *) usage ;;
+esac
