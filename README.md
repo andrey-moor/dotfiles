@@ -154,9 +154,6 @@ hand. The macOS list is in `docs/new-mac.md`.
 
 | Source | Pinned in | How to bump |
 |---|---|---|
-| Intune Portal (rocinante) | `packages/intune-portal` | Update `version` and `sha256` from packages.microsoft.com |
-| Microsoft Identity Broker (rocinante) | `packages/microsoft-identity-broker` | Update `version` and `sha256` from packages.microsoft.com |
-| Arch `openssl` 3.3.2 and `opensc` 0.25.1 archives | `home/linux/intune.nix` | Held back on purpose, see the comments there. Change only with the Intune stack |
 | Theme wallpapers | `themes/<name>/backgrounds.json` | Update `url` and `sha256` per entry |
 | VirtualHere client (rocinante) | `packages/vhclient` | The URL is unversioned. A hash mismatch means upstream released a new build: update `sha256` and `version` |
 
@@ -210,8 +207,8 @@ Neovim/nushell/alacritty configs are symlinked from `config/` by the home-manage
 │   ├── linux.nix          # Bundle: Linux-only members
 │   ├── shell/             # Shell tools (starship, tmux, bat, gpg, ssh, etc.)
 │   ├── dev/               # Dev tools (neovim, go, rust, jj, kubernetes, claude)
-│   ├── apps/              # Desktop apps (Firefox policies on Macs)
-│   ├── linux/             # Linux-only features (intune, wayvnc, edge, firefox)
+│   ├── apps/              # Desktop apps (Firefox policies, Rex config on Macs)
+│   ├── linux/             # Linux-only features (wayvnc, firefox, vhclient, desktop)
 │   └── profiles/          # User-specific configs
 ├── modules/darwin/        # macOS system modules (base, workstation, server, containers, homebrew, yubikey-share)
 ├── modules/nixos/         # NixOS system modules and the Hyprland desktop (rocinante)
@@ -285,16 +282,14 @@ Importing a module enables it — there is no `enable` flag on ordinary modules.
 | Module | Description | Imported by |
 |--------|-------------|-------------|
 | `firefox.nix` | Firefox with privacy extensions (NUR) | linux, rocinante (NixOS) |
-| `intune.nix` | Microsoft Intune Portal + identity brokers (**options**) | linux |
 | `wayvnc.nix` | WayVNC server for Wayland remote access (**options**) | linux, rocinante (NixOS) |
-| `edge.nix` | Microsoft Edge (x86_64) | rocinante (Arch) |
 | `wayvnc-resolution.nix` | `cycle-resolution` and `set-resolution` scripts | rocinante (Arch) |
 | `vhclient.nix` | VirtualHere USB client for `scripts/yubikey` | rocinante (Arch) |
 | `desktop.nix` | Bundle of the desktop role modules in `home/linux/desktop/` | rocinante (NixOS) |
 | `theme.nix` | Home-manager side of the desktop theme (**options**) | desktop |
 
-The `linux` bundle is the Arch host's. The NixOS host imports its Linux modules one by one,
-because the bundle carries the Intune stack.
+The `linux` bundle is the Arch host's. The NixOS host imports the same two modules one by one,
+so the bundle can go with the Arch host.
 
 ### Profiles (`home/profiles/`)
 | Module | Description | Imported by |

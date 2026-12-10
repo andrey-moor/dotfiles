@@ -67,7 +67,7 @@
   services.udev.packages = [ pkgs.libfido2 ];
 
   home-manager.users.${user} = {
-    # home/linux.nix is the Arch bundle (it carries the Intune stack), so the
+    # home/linux.nix is the Arch bundle and goes with the Arch host, so the
     # two Linux modules this host wants are imported one by one.
     imports = [
       ../../home/core.nix

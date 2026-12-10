@@ -1,8 +1,8 @@
 # Rocinante -- x86_64 Linux workstation (Omarchy, standalone home-manager)
 #
 # Feature modules: the home/{core,dev,linux} bundles plus copilot, hunk,
-# lmstudio, python, linux/edge (x86_64 Edge), linux/wayvnc-resolution and
-# linux/vhclient, imported below.
+# lmstudio, python, linux/wayvnc-resolution and linux/vhclient, imported
+# below.
 
 {
   config,
@@ -20,7 +20,6 @@
     ../../home/dev/hunk.nix
     ../../home/dev/lmstudio.nix
     ../../home/dev/python.nix
-    ../../home/linux/edge.nix
     ../../home/linux/wayvnc-resolution.nix
     ../../home/linux/vhclient.nix
   ];
@@ -54,7 +53,6 @@
 
   # Settings for the parameterized modules
   modules.linux = {
-    intune.debug = true; # Enable verbose logging for debugging
     wayvnc.passwordFile = config.sops.secrets."wayvnc-rocinante".path;
     wayvnc.address = "127.0.0.1"; # reached through an ssh tunnel, see the README
   };

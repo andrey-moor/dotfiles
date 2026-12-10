@@ -386,12 +386,15 @@ with nobody at the machine. It must come back on the tailnet and serve VNC.
 1. Fill in the inventory below and copy what must be kept to another machine.
 2. In the repo, delete the Arch host in one commit: `hosts/rocinante/arch.nix`,
    the `homeConfigurations.rocinante` block in `flake.nix`, the `nixgl` input,
-   the `build-rocinante` CI job and the Arch sections of this file. `nix flake
-   check` then names the home modules no host imports any more (`home/linux.nix`,
-   `home/linux/{intune,edge,vhclient,wayvnc-resolution}.nix`): delete them with
-   their packages and `scripts/intune-prerequisites.sh`. Remove the
-   `ExecCondition` in `home/linux/wayvnc.nix`, and the old `&rocinante` age key
-   from `.sops.yaml` (`sops updatekeys secrets/wayvnc.yaml`).
+   the `rocinante` entry of the `build` job's matrix in
+   `.github/workflows/ci.yaml`, the Arch statements in `CLAUDE.md` and the Arch
+   sections of this file. Then drop `build-rocinante` from the required checks
+   in the GitHub branch protection. `nix flake check` then names the home
+   modules no host imports any more (`home/linux.nix`,
+   `home/linux/{vhclient,wayvnc-resolution}.nix`): delete them, and
+   `packages/vhclient` with `vhclient.nix`. Remove the `ExecCondition` in
+   `home/linux/wayvnc.nix`, and the old `&rocinante` age key from `.sops.yaml`
+   (`sops updatekeys secrets/wayvnc.yaml`).
 3. On the Mac, give NixOS the plain name: the steps at the end of Phase 0's
    "The Mac's known_hosts".
 4. The Arch disk can then be wiped. What it is used for afterwards is a
@@ -572,87 +575,3 @@ The user is `andreym` and the password is the sops secret `wayvnc-rocinante`.
 The address is set in `hosts/rocinante/default.nix`. WayVNC reads it from
 `~/.config/wayvnc/config`, which `wayvnc.service` writes each time it starts.
 A hand-started server (`wayvnc --output=VNC`) reads the same file.
-
-## Intune Enrollment
-
-The `intune` module provides full Nix library chain to avoid ABI issues with Arch system libs.
-It runs Microsoft's x86_64 packages natively.
-
-### 1. Install AUR Packages
-
-```bash
-yay -S microsoft-identity-broker-bin intune-portal-bin
-```
-
-Every program that runs comes from Nix: the portal, both brokers, the agent
-and Edge. The two AUR packages stay for the system files that home-manager
-cannot place on Arch. Those are the D-Bus activation file for the device
-broker, the Intune PAM module and the Intune polkit action. Edge needs no AUR
-package, because `home/linux/edge.nix` installs it.
-
-### 2. Run Prerequisites
-
-```bash
-intune-prerequisites
-```
-
-This configures: D-Bus policy, device broker service, pcscd, PKCS#11, PAM policy,
-keyring, NSS browser module (YubiKey), Azure VPN polkit rules.
-
-### 3. Keyring Setup
-
-```bash
-seahorse  # Create "login" keyring with password
-```
-
-### 4. Enroll
-
-```bash
-intune-portal
-```
-
-### 5. Enable Agent Timer
-
-```bash
-systemctl --user enable --now intune-agent.timer
-```
-
-## Azure VPN
-
-### 1. Install AUR Package
-
-```bash
-yay -S microsoft-azure-vpn-client-bin
-```
-
-### 2. System Prerequisites
-
-Already handled by `intune-prerequisites` (polkit rules, network group, client ID patch, os-release VERSION):
-
-```bash
-intune-prerequisites
-```
-
-### 3. Launch
-
-```bash
-microsoft-azurevpnclient
-```
-
-## Verify
-
-```bash
-intune-status   # Check all components
-intune-agent    # Run compliance check
-```
-
-## Troubleshooting
-
-```bash
-intune-logs              # Tail all logs
-intune-logs --broker     # User broker only
-intune-logs --device     # Device broker only
-
-# Clear data and re-enroll
-rm -rf ~/.Microsoft ~/.cache/intune-portal ~/.config/intune ~/.local/share/intune-portal
-```

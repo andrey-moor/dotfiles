@@ -102,11 +102,10 @@ under a generated `theme` table.
 
 ### Parameterized Modules
 
-These 7 modules keep options, under their existing `modules.*` names. Hosts set values, imports still do the enabling. No module has an `enable` flag:
+These 6 modules keep options, under their existing `modules.*` names. Hosts set values, imports still do the enabling. No module has an `enable` flag:
 
 | Option path | What it configures |
 |-------------|--------------------|
-| `modules.linux.intune` | `debug` |
 | `modules.linux.wayvnc` | `passwordFile`, `address` (no default, every host states it), `monitor` (the output passed as `--output`, null for wayvnc's choice) |
 | `modules.nixos.desktop` | `monitor` (no default), `terminal`, `extraExecOnce` (the compositor, greeter and session) |
 | `modules.nixos.desktop.theme` | `name`, `cursorSize` (the host's palette, handed to every home-manager user) |
