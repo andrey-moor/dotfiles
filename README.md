@@ -242,7 +242,7 @@ Importing a module enables it — there is no `enable` flag on ordinary modules.
 | `gpg.nix` | GPG agent with Yubikey support | core |
 | `lazygit.nix` | Git TUI | base |
 | `nushell.nix` | Nu shell (config from `config/nushell`) | base |
-| `onepassword.nix` | 1Password SSH agent, the public keys, commit signing, per-org git identities | core |
+| `onepassword.nix` | 1Password SSH agent, the public keys, commit signing | core |
 | `openvpn.nix` | OpenVPN client | core |
 | `ssh.nix` | SSH client config (GitHub, FIDO2 keys) | base |
 | `starship.nix` | Prompt with Nerd Font symbols | base |

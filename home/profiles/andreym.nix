@@ -4,9 +4,8 @@
 
 {
   config = {
-    # Git identity for this user. Commit signing through 1Password and the
-    # per-org identities are in home/shell/onepassword.nix, which workstations
-    # import (home/core.nix).
+    # Git identity for this user. Commit signing through 1Password is in
+    # home/shell/onepassword.nix, which workstations import (home/core.nix).
     modules.shell.git = {
       userName = "Andrey Moor";
       userEmail = "m@andreym.com";

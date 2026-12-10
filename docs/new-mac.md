@@ -76,7 +76,7 @@ in `README.md` describes both.
    blank Mac).
 5. **Sign in to 1Password**, then turn on two settings under Settings,
    Developer: the SSH agent and the CLI integration. The agent serves the
-   items named `GitHub Personal`, `GitHub Microsoft` and `GitHub LinkedIn`.
+   item named `GitHub Personal`.
 6. **Switch the repo to SSH.**
    ```bash
    git remote set-url origin git@github.com:andrey-moor/dotfiles.git
