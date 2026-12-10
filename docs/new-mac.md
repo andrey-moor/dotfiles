@@ -105,7 +105,7 @@ From then on, `just switch` applies changes. Only the owner runs it.
 
 `scripts/vm-test run` (`just vm-test`) walks steps 2 to 4 and step 9 on a
 blank Mac in a VM on behemoth, then judges the result. The Mac is the fixture
-`tests/hosts/vm-test.nix`: a workstation Mac without Parallels and Mullvad,
+`tests/hosts/vm-test.nix`: a workstation Mac without Mullvad,
 with the image's account `admin`. The file says why each part is in or out.
 The run uses the working tree as it is, uncommitted changes included.
 
@@ -236,7 +236,7 @@ These hold tokens that no file in this repo can supply.
 | Google Cloud, Azure | `gcloud auth login`, `az login` |
 
 App accounts and licences (Raycast, Obsidian, Craft, Fantastical, Granola,
-Things, Parallels, Little Snitch, Mullvad, ChatGPT) are signed in
+Things, Little Snitch, Mullvad, ChatGPT) are signed in
 inside each app.
 
 ## Permissions

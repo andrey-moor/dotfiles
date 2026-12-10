@@ -641,7 +641,7 @@ Not checked, do these by hand once (docs/new-mac.md, Sign-ins):
   - Codex: codex login
   - Google Cloud and Azure: gcloud auth login, az login
   - the accounts inside Raycast, Obsidian, Craft, Fantastical, Granola,
-    Things, Parallels, Little Snitch, Mullvad and ChatGPT
+    Things, Little Snitch, Mullvad and ChatGPT
   - Raycast settings from its export file
 EOF
 fi

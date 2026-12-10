@@ -231,7 +231,6 @@ in
       # System
       "betterdisplay"
       "karabiner-elements"
-      "parallels"
       "little-snitch"
       "mullvad-vpn" # its daemon breaks the Linux builder's DNS, see hosts/behemoth/README.md
       "tailscale-app"
