@@ -1,8 +1,7 @@
 # Rocinante -- x86_64 Linux workstation (Omarchy, standalone home-manager)
 #
 # Feature modules: the home/{core,dev,linux} bundles plus copilot, hunk,
-# lmstudio, python, linux/wayvnc-resolution and linux/vhclient, imported
-# below.
+# lmstudio, python, linux/wayvnc-headless and linux/vhclient, imported below.
 
 {
   config,
@@ -20,7 +19,7 @@
     ../../home/dev/hunk.nix
     ../../home/dev/lmstudio.nix
     ../../home/dev/python.nix
-    ../../home/linux/wayvnc-resolution.nix
+    ../../home/linux/wayvnc-headless.nix
     ../../home/linux/vhclient.nix
   ];
 
@@ -55,5 +54,6 @@
   modules.linux = {
     wayvnc.passwordFile = config.sops.secrets."wayvnc-rocinante".path;
     wayvnc.address = "127.0.0.1"; # reached through an ssh tunnel, see the README
+    wayvnc.monitor = "VNC"; # the headless output from wayvnc-headless.nix
   };
 }

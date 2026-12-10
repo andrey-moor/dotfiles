@@ -283,7 +283,7 @@ Importing a module enables it — there is no `enable` flag on ordinary modules.
 |--------|-------------|-------------|
 | `firefox.nix` | Firefox with privacy extensions (NUR) | linux, rocinante (NixOS) |
 | `wayvnc.nix` | WayVNC server for Wayland remote access (**options**) | linux, rocinante (NixOS) |
-| `wayvnc-resolution.nix` | `cycle-resolution` and `set-resolution` scripts | rocinante (Arch) |
+| `wayvnc-headless.nix` | User unit that creates the headless Hyprland output `VNC` at login | rocinante (Arch) |
 | `vhclient.nix` | VirtualHere USB client for `scripts/yubikey` | rocinante (Arch) |
 | `desktop.nix` | Bundle of the desktop role modules in `home/linux/desktop/` | rocinante (NixOS) |
 | `theme.nix` | Home-manager side of the desktop theme (**options**) | desktop |
