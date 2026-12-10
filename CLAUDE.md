@@ -16,6 +16,8 @@ just lint            # Same gate as CI: nixfmt --check + statix + deadnix + shel
 just check           # nix flake check, eval tests included
 ```
 
+`dot <recipe>` runs the same recipes from any directory (`dot vnc`, `dot switch`, `dot doctor`). It is a wrapper around `just` that `home/default.nix` puts on the PATH of every host.
+
 The justfile is a menu. Each recipe calls one script under `scripts/`, where shellcheck lints the logic.
 The host defaults to this machine's name, `uname -n` up to the first dot. For another host: `just --set host <name> build`.
 `scripts/host` looks up which flake output holds the host. `scripts/bootstrap`, `scripts/switch` and

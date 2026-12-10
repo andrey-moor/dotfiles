@@ -47,6 +47,11 @@ with lib;
 
       # Task runner
       just
+      # `dot <recipe>` runs this repo's recipes from any directory. `just`
+      # only finds a justfile from inside the repo.
+      (writeShellScriptBin "dot" ''
+        exec ${just}/bin/just --justfile ${dotfilesDir}/justfile --working-directory ${dotfilesDir} "$@"
+      '')
     ];
 
     # Session variables
