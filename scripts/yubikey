@@ -67,7 +67,10 @@ start_server() {
     say "starting the VirtualHere server (sudo)..."
     sudo launchctl kickstart "$SERVICE"
   fi
-  wait_port open || die "the server is not listening on port $PORT. See /var/log/vhusbd.log."
+  # launchd holds a service back for 10 seconds after its last exit, so a start
+  # right after `back` opens the port late (2026-12-09). Wait up to 30.
+  wait_port open || wait_port open || wait_port open ||
+    die "the server is not listening on port $PORT. See /var/log/vhusbd.log."
 }
 
 stop_server() {
@@ -124,12 +127,16 @@ sudo modprobe vhci-hcd
 if ! systemctl is-active --quiet vhclient; then
   sudo systemd-run --quiet --unit vhclient --collect "$client"
 fi
+# Ask the client itself. Its control file under /tmp is a pipe in some
+# versions and a socket in a directory in others.
 ready=
-for _ in $(seq 1 20); do [ -p /tmp/vhclient ] && { ready=1; break; }; sleep 0.5; done
+for _ in $(seq 1 20); do vh LIST >/dev/null 2>&1 && { ready=1; break; }; sleep 0.5; done
 [ -n "$ready" ] || { echo "the VirtualHere client did not start, see: journalctl -u vhclient" >&2; exit 1; }
 vh "MANUAL HUB ADD,$server:$port" >/dev/null || true
 addr=
-for _ in $(seq 1 30); do
+# The client took 21 seconds to reach a server that had just started
+# (2026-12-09), so wait up to 45.
+for _ in $(seq 1 90); do
   addr=$(key_address) && [ -n "$addr" ] && break
   sleep 0.5
 done

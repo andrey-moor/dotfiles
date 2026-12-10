@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# Open the desktop of a Linux host from this Mac. The host's wayvnc listens on
+# its own loopback only, so the connection goes through an ssh tunnel.
+#
+#   scripts/vnc [up] [host]     open the tunnel and the viewer
+#   scripts/vnc down [host]     close the tunnel
+#   scripts/vnc status [host]   show the tunnel, the remote server and the lock
+#   scripts/vnc unlock [host]   unlock the remote screen without its password
+#
+# host defaults to rocinante. The password is the sops secret wayvnc-<host>
+# in secrets/wayvnc.yaml. It goes to the viewer through the environment, so it
+# is never printed, never on a command line and never on the clipboard.
+#
+# unlock asks the remote hyprlock to let go. Anyone who can ssh to the host as
+# this user can do the same, so it adds no new way in. It is a separate command
+# so that it never happens by accident.
+#
+# DRY_RUN=1 prints the commands instead of running them.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+viewer=/Applications/TigerVNC.app/Contents/MacOS/vncviewer
+local_port=5901
+remote_port=5900
+
+usage() {
+  sed -n '5,8p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 64
+}
+
+say() { printf '%s\n' "$*" >&2; }
+die() {
+  say "error: $*"
+  exit 1
+}
+dry() { [ -n "${DRY_RUN:-}" ]; }
+
+cmd=up
+case "${1:-}" in
+  up | down | status | unlock)
+    cmd=$1
+    shift
+    ;;
+  -h | --help) usage ;;
+esac
+[ $# -le 1 ] || usage
+host=${1:-rocinante}
+
+state=$HOME/Library/Caches/dotfiles
+sock=$state/vnc-$host.sock
+
+# The tunnel is its own ssh connection with a control socket, so `down` and
+# `status` can find it and no other ssh session shares its fate.
+tunnel_up() { ssh -S "$sock" -O check "$host" > /dev/null 2>&1; }
+
+# The server greets with "RFB 003.008". Seeing it proves the whole path.
+greeting() {
+  (exec 3<> "/dev/tcp/127.0.0.1/$local_port" && head -c 12 <&3) 2> /dev/null || true
+}
+
+open_tunnel() {
+  if tunnel_up; then
+    return 0
+  fi
+  if dry; then
+    printf 'ssh -f -N -M -S %s -L %s:127.0.0.1:%s %s\n' "$sock" "$local_port" "$remote_port" "$host"
+    return 0
+  fi
+  mkdir -p "$state"
+  rm -f "$sock"
+  ssh -f -N -M -S "$sock" \
+    -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=10 \
+    -L "$local_port:127.0.0.1:$remote_port" "$host" ||
+    die "could not open the tunnel to $host. Is port $local_port already taken?"
+}
+
+remote_user() { ssh -S "$sock" "$host" 'id -un'; }
+
+locked() { ssh -S "$sock" "$host" 'pgrep -x hyprlock > /dev/null'; }
+
+case "$cmd" in
+  up)
+    [ -x "$viewer" ] || die "TigerVNC is not installed at $viewer"
+    open_tunnel
+    if dry; then
+      printf 'sops -d --extract ["wayvnc-%s"] secrets/wayvnc.yaml  (into the viewer'"'"'s environment)\n' "$host"
+      printf 'VNC_USERNAME=<remote user> VNC_PASSWORD=<secret> %s 127.0.0.1::%s\n' "$viewer" "$local_port"
+      exit 0
+    fi
+    case "$(greeting)" in
+      RFB*) ;;
+      *) die "the tunnel is open, but no VNC server answers on $host. Check: scripts/vnc status $host" ;;
+    esac
+    export SOPS_AGE_KEY_FILE="${SOPS_AGE_KEY_FILE:-$HOME/Library/Application Support/sops/age/keys.txt}"
+    password=$(sops -d --extract "[\"wayvnc-$host\"]" "$root/secrets/wayvnc.yaml") ||
+      die "could not read the secret wayvnc-$host from secrets/wayvnc.yaml"
+    user=$(remote_user)
+    VNC_USERNAME=$user VNC_PASSWORD=$password nohup "$viewer" "127.0.0.1::$local_port" \
+      > /dev/null 2>&1 < /dev/null &
+    say "viewer started for $host on 127.0.0.1:$local_port"
+    if locked; then
+      say "the remote screen is locked. Type the password there, or run: scripts/vnc unlock $host"
+    fi
+    ;;
+  down)
+    if tunnel_up; then
+      if dry; then
+        printf 'ssh -S %s -O exit %s\n' "$sock" "$host"
+      else
+        ssh -S "$sock" -O exit "$host" 2> /dev/null
+        say "tunnel to $host closed"
+      fi
+    else
+      say "no tunnel to $host"
+    fi
+    ;;
+  status)
+    if tunnel_up; then
+      say "tunnel: open, 127.0.0.1:$local_port to $host"
+      case "$(greeting)" in
+        RFB*) say "server: answers" ;;
+        *) say "server: no answer on $host port $remote_port" ;;
+      esac
+      if locked; then say "screen: locked"; else say "screen: unlocked"; fi
+    else
+      say "tunnel: closed"
+    fi
+    ;;
+  unlock)
+    open_tunnel
+    if dry; then
+      printf 'ssh -S %s %s pkill -USR1 -x hyprlock\n' "$sock" "$host"
+      exit 0
+    fi
+    if locked; then
+      ssh -S "$sock" "$host" 'pkill -USR1 -x hyprlock'
+      say "asked hyprlock on $host to unlock"
+    else
+      say "the screen on $host is not locked"
+    fi
+    ;;
+esac

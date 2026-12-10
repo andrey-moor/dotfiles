@@ -95,6 +95,11 @@ yubikey-back host="rocinante":
 yubikey-status host="rocinante":
     scripts/yubikey status {{host}}
 
+# Open a Linux host's desktop through an ssh tunnel (down, status, unlock: see scripts/vnc)
+[group('remote')]
+vnc *args:
+    scripts/vnc {{args}}
+
 # Back up Little Snitch, then restore the list subscriptions in config/little-snitch (--replace: drop this Mac's rules)
 [group('little-snitch')]
 ls-seed *flags:
