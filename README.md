@@ -19,7 +19,7 @@ overlay from nixpkgs master, and NUR) and passes `{ inherit inputs user dotfiles
 `specialArgs` / `extraSpecialArgs`.
 
 Modules are **not** auto-discovered. `home/{base,core,dev,darwin,linux}.nix` are bundles —
-plain `imports` lists over the feature files in `home/{shell,dev,linux,profiles}/` — and
+plain `imports` lists over the feature files in `home/{shell,dev,apps,linux,profiles}/` — and
 each `hosts/<host>/default.nix` imports the bundles it wants plus any one-off feature
 files. A Mac's host file imports a role instead: `modules/darwin/workstation.nix` or
 `modules/darwin/server.nix`, which carry the bundles. Importing a module is what enables it.
@@ -210,6 +210,7 @@ Neovim/nushell/alacritty configs are symlinked from `config/` by the home-manage
 │   ├── linux.nix          # Bundle: Linux-only members
 │   ├── shell/             # Shell tools (starship, tmux, bat, gpg, ssh, etc.)
 │   ├── dev/               # Dev tools (neovim, go, rust, jj, kubernetes, claude)
+│   ├── apps/              # Desktop apps (Firefox policies on Macs)
 │   ├── linux/             # Linux-only features (intune, wayvnc, edge, firefox)
 │   └── profiles/          # User-specific configs
 ├── modules/darwin/        # macOS system modules (base, workstation, server, containers, homebrew, yubikey-share)
@@ -218,7 +219,7 @@ Neovim/nushell/alacritty configs are symlinked from `config/` by the home-manage
 ├── packages/              # Local package definitions
 ├── config/                # Mutable configs (nvim, nushell, alacritty, karabiner, containers), the Little Snitch seed
 ├── scripts/               # Helpers: host, bootstrap, switch, build, doctor, lint, yubikey, little-snitch
-├── tests/                 # Eval tests (theme, imports, hostnames, fixtures), the hosts/ fixtures, rocinante's VM tests
+├── tests/                 # Eval tests (theme, imports, hostnames, fixtures, firefox), the hosts/ fixtures, rocinante's VM tests
 ├── docs/new-mac.md        # New-Mac runbook
 ├── justfile               # Command runner
 └── README.md
@@ -274,6 +275,11 @@ Importing a module enables it — there is no `enable` flag on ordinary modules.
 | `hunk.nix` | Review-first terminal diff viewer | workstation, rocinante |
 | `lmstudio.nix` | LM Studio desktop app for local LLMs | rocinante |
 | `python.nix` | Python development tools | rocinante |
+
+### Apps (`home/apps/`)
+| Module | Description | Imported by |
+|--------|-------------|-------------|
+| `firefox.nix` | Firefox enterprise policies: no telemetry, DoH off, strict tracking protection, cookies cleared at quit except Kagi, uBlock Origin and 1Password. On a Mac only the `org.mozilla.firefox` preferences domain, never the profile | darwin |
 
 ### Linux (`home/linux/`)
 | Module | Description | Imported by |
@@ -351,10 +357,11 @@ just lint    # nixfmt --check + statix check + deadnix --fail + shellcheck + act
 ```
 
 `just lint` runs `scripts/lint`. CI runs the same script in a `lint` job, plus `nix flake check --no-build --all-systems`
-and a build of each host from one matrix job, rocinante's NixOS system included. The flake check runs four eval tests from `tests/`: the theme
+and a build of each host from one matrix job, rocinante's NixOS system included. The flake check runs five eval tests from `tests/`: the theme
 library, a test that every `.nix` file under `home/` and `modules/` is imported by a host or a fixture,
-a test that each host's `networking.hostName` matches its name in `flake.nix`, and a test that
-the two fixture Macs in `tests/hosts/` evaluate and stay cheap (see "Adding a host").
+a test that each host's `networking.hostName` matches its name in `flake.nix`, a test that
+the two fixture Macs in `tests/hosts/` evaluate and stay cheap (see "Adding a host"), and a test
+that the Macs' Firefox policies keep DoH off, telemetry off, only the two add-ons and the profile untouched.
 Two VM tests boot rocinante's NixOS pieces under KVM on x86_64 Linux:
 `checks.x86_64-linux.rocinante-desktop` (autologin, lock screen, headless output, wayvnc on
 loopback, sshd, Tailscale, Docker) runs in every CI run, and

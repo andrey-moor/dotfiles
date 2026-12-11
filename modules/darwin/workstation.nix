@@ -215,6 +215,10 @@ in
       "rex-app" # Rex by Superlogical, terminal multiplexer
       # Browsers
       "google-chrome"
+      # Do not remove this line casually. The cask's zap deletes the profile
+      # (~/Library/Application Support/Firefox) and the org.mozilla.firefox
+      # preferences when the line goes, because cleanup is "zap". Back up the
+      # profile first. home/apps/firefox.nix holds the policies.
       "firefox"
       # Productivity
       "1password"
