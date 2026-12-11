@@ -141,7 +141,7 @@ A new file is only seen by the flake once git tracks it (`git add -N` is enough)
 
 ### Mutable Configs
 
-Frequently-edited configs live in `config/{nvim,nushell,alacritty}` and are deployed by home-manager as out-of-store symlinks into `~/.config` — edits in the repo are live immediately, no apply step. Notes:
+Frequently-edited configs live in `config/{nvim,nushell,alacritty,rex}` and are deployed by home-manager as out-of-store symlinks into `~/.config` — edits in the repo are live immediately, no apply step. Notes:
 - nvim's `lazy-lock.json` writes through the symlink; commit it straight from the working copy
 - nushell: only `config.nu`, `env.nu`, `catppuccin_mocha.nu` are symlinked — `history.txt` and `vendor/` stay machine-local
 - `config/karabiner` (macOS) is the exception: it is deployed through the Nix store, so an edit needs `just switch`. An out-of-store symlink would point into `~/Documents`, which macOS guards per app, and Karabiner's services are not children of the terminal

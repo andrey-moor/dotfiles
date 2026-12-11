@@ -5,6 +5,7 @@
 {
   imports = [
     ./apps/firefox.nix
+    ./apps/rex.nix
     ./shell/karabiner.nix
   ];
 }
