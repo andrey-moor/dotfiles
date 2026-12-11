@@ -9,8 +9,8 @@
 #     The existing profile must stay untouched
 #   * DNS over HTTPS is not off and locked
 #   * telemetry or studies are not disabled
-#   * an add-on other than uBlock Origin and 1Password is force-installed, or
-#     one of them lacks private_browsing or an addons.mozilla.org install_url
+#   * an add-on other than uBlock Origin, 1Password and Kagi Privacy Pass is
+#     force-installed, or one of them lacks private_browsing or an addons.mozilla.org install_url
 #   * a Preferences key has none of the prefixes Firefox accepts
 # It also fails when the server fixture has the Firefox domain.
 #
@@ -24,10 +24,11 @@
 let
   domain = "org.mozilla.firefox.plist";
 
-  # The two add-ons the owner chose, by id.
+  # The add-ons the owner chose, by id.
   allowedAddons = [
     "uBlock0@raymondhill.net"
     "{d634138d-c276-4fc8-924b-40a0ea21d284}"
+    "privacypass@kagi.com"
   ];
 
   # The Preferences policy's allowedPrefixes, copied from
@@ -133,7 +134,7 @@ let
       ) "DisableFirefoxStudies is not true"
       ++
         lib.optional (lib.subtractLists allowedAddons forced != [ ])
-          "force-installed add-ons outside the allowed two: ${toString (lib.subtractLists allowedAddons forced)}"
+          "force-installed add-ons outside the allowed list: ${toString (lib.subtractLists allowedAddons forced)}"
       ++ lib.optional (
         halfDeclared != [ ]
       ) "add-ons without private_browsing or an addons.mozilla.org install_url: ${toString halfDeclared}"
