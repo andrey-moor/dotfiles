@@ -362,6 +362,8 @@ shows.
 | What | Where it lives | How to carry it over |
 |---|---|---|
 | Raycast settings and extensions | Raycast's own store | Raycast Settings, Advanced, Export and Import |
+| Raycast theme (needs Raycast Pro) | Raycast's own store | Comes with the export above, not tested. Otherwise open the Mocha link in the README of `catppuccin/raycast` and click Add to Raycast. |
+| Rex theme | Rex's preferences, in an undocumented format | Rex Settings, Themes, Import Theme: `/Applications/Ghostty.app/Contents/Resources/ghostty/themes/Catppuccin Mocha`. Then choose it as the dark theme. |
 | Extra SSH hosts | `~/.ssh/extra_config` | Copy by hand. It is private, and this repo is public. |
 | Codex provider config | `~/.codex/config.toml`, `~/.codex/azure.config.toml`, `~/.codex/model-catalog.json` | Copy by hand. They name a private Azure endpoint, and this repo is public. |
 | Project LaunchAgents | `~/Library/LaunchAgents/com.andreym.*.plist` | Each belongs to a project, which installs it. One of them expects an npm-installed `codex` at `/opt/homebrew/bin/codex`. |
