@@ -212,6 +212,7 @@ in
       # Development
       "ghostty"
       "grok-build-app" # Cursor, renamed upstream in 2026-12
+      "rex-app" # Rex by Superlogical, terminal multiplexer
       # Browsers
       "google-chrome"
       "firefox"
@@ -225,6 +226,7 @@ in
       "libreoffice" # word-docs skill previews
       "obsidian"
       "slack"
+      "whatsapp"
       # AI/ML
       "chatgpt" # includes the Codex desktop app since 2026-07
       "claude"
