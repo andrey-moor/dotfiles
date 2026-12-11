@@ -361,8 +361,7 @@ shows.
 
 | What | Where it lives | How to carry it over |
 |---|---|---|
-| Raycast settings and extensions | Raycast's own store | Raycast Settings, Advanced, Export and Import |
-| Raycast theme (needs Raycast Pro) | Raycast's own store | Raycast's manual lists no themes in the export. Cloud Sync carries them. Otherwise open the Mocha link in the README of `catppuccin/raycast` and click Add to Raycast. |
+| Raycast settings, extensions and theme | Raycast's own store, with Cloud Sync on (Pro) | Sign in to Raycast, then Settings, Cloud Sync: turn it on. The theme comes with it. Clipboard history and script files do not sync. Without Cloud Sync: Settings, Advanced, Export and Import, then add the theme from the Mocha link in the README of `catppuccin/raycast`. |
 | Rex theme | Rex's preferences, in an undocumented format | Rex Settings, Themes, Import Theme: `/Applications/Ghostty.app/Contents/Resources/ghostty/themes/Catppuccin Mocha`. Then choose it as the dark theme. |
 | Extra SSH hosts | `~/.ssh/extra_config` | Copy by hand. It is private, and this repo is public. |
 | Codex provider config | `~/.codex/config.toml`, `~/.codex/azure.config.toml`, `~/.codex/model-catalog.json` | Copy by hand. They name a private Azure endpoint, and this repo is public. |
