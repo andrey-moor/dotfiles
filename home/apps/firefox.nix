@@ -142,6 +142,9 @@ in
       ExtensionSettings = {
         "uBlock0@raymondhill.net" = addon "ublock-origin";
         "{d634138d-c276-4fc8-924b-40a0ea21d284}" = addon "1password-x-password-manager";
+        # Kagi Privacy Pass: searches carry anonymous tokens, not the account.
+        # Needs a Professional, Ultimate, Family or Team plan.
+        "privacypass@kagi.com" = addon "kagi-privacy-pass";
       };
       # uBlock's default lists, plus URL parameter stripping and LAN blocking.
       # This list replaces the selection at every launch.

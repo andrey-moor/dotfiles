@@ -255,7 +255,7 @@ home-manager writes no file in the Firefox profile, so an existing profile keeps
 | Passwords | Firefox's password manager and autofill off. 1Password does it. |
 | Search | Kagi is the default engine. Search suggestions are off. |
 | AI | AI features blocked. Translation stays. |
-| Add-ons | uBlock Origin and 1Password, installed from addons.mozilla.org, allowed in private windows. uBlock's filter lists come from the config. |
+| Add-ons | uBlock Origin, 1Password and Kagi Privacy Pass, installed from addons.mozilla.org, allowed in private windows. uBlock's filter lists come from the config. |
 
 Locked settings are greyed out in Firefox. To change one, edit the module and
 run `just switch`.
@@ -278,7 +278,7 @@ Then check, in Firefox:
 |---|---|
 | `about:policies`, **Active** tab | Status Active, 34 policies |
 | `about:policies`, **Errors** tab | Empty |
-| `about:addons` | uBlock Origin and 1Password, no **Remove** button, allowed in private windows |
+| `about:addons` | uBlock Origin, 1Password and Kagi Privacy Pass, no **Remove** button, allowed in private windows |
 | `about:config` | `network.trr.mode` is 5, `browser.privatebrowsing.autostart` is false, both locked |
 | `about:networking#dns` | DoH Mode 5. Sites show TRR false. |
 | A word typed in the address bar | Kagi results |

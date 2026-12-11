@@ -279,7 +279,7 @@ Importing a module enables it — there is no `enable` flag on ordinary modules.
 ### Apps (`home/apps/`)
 | Module | Description | Imported by |
 |--------|-------------|-------------|
-| `firefox.nix` | Firefox enterprise policies: no telemetry, DoH off, strict tracking protection, cookies cleared at quit except Kagi, uBlock Origin and 1Password. On a Mac only the `org.mozilla.firefox` preferences domain, never the profile | darwin |
+| `firefox.nix` | Firefox enterprise policies: no telemetry, DoH off, strict tracking protection, cookies cleared at quit except Kagi, uBlock Origin, 1Password and Kagi Privacy Pass. On a Mac only the `org.mozilla.firefox` preferences domain, never the profile | darwin |
 
 ### Linux (`home/linux/`)
 | Module | Description | Imported by |
