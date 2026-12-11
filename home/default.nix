@@ -20,8 +20,8 @@ with lib;
     # nixpkgs releases differ on purpose.
     home.enableNixpkgsReleaseCheck = false;
 
-    # Export DOTFILES for shell scripts (nushell nix-switch/nix-update,
-    # linux/intune.nix) on every host, regardless of enabled modules.
+    # Export DOTFILES for shell scripts (nushell nix-switch/nix-update) on
+    # every host, regardless of enabled modules.
     home.sessionVariables.DOTFILES = dotfilesDir;
 
     # Enable home-manager CLI (needed for standalone home-manager on Linux)

@@ -78,15 +78,15 @@ with lib;
         #     falls through to forwarded agent (current pre-2026-05-07 behavior).
         #   * Both unavailable → auth fails (expected; unlock something).
         "00-github-local-1p" = mkIf pkgs.stdenv.hostPlatform.isLinux (
-          lib.hm.dag.entryBefore [ "github.com" "github.com-microsoft" "github.com-linkedin" ] {
-            header = ''Match host github.com,github.com-microsoft,github.com-linkedin exec "test -S ~/.1password/agent.sock && timeout 1 env SSH_AUTH_SOCK=~/.1password/agent.sock ssh-add -l >/dev/null 2>&1"'';
+          lib.hm.dag.entryBefore [ "github.com" ] {
+            header = ''Match host github.com exec "test -S ~/.1password/agent.sock && timeout 1 env SSH_AUTH_SOCK=~/.1password/agent.sock ssh-add -l >/dev/null 2>&1"'';
             IdentityAgent = "~/.1password/agent.sock";
           }
         );
 
         "01-github-forwarded-fallback" = mkIf pkgs.stdenv.hostPlatform.isLinux (
-          lib.hm.dag.entryBefore [ "github.com" "github.com-microsoft" "github.com-linkedin" ] {
-            header = ''Match host github.com,github.com-microsoft,github.com-linkedin exec "test -n \"$SSH_AUTH_SOCK\" && timeout 1 ssh-add -l >/dev/null 2>&1"'';
+          lib.hm.dag.entryBefore [ "github.com" ] {
+            header = ''Match host github.com exec "test -n \"$SSH_AUTH_SOCK\" && timeout 1 ssh-add -l >/dev/null 2>&1"'';
             IdentityAgent = "$SSH_AUTH_SOCK";
           }
         );
@@ -97,22 +97,6 @@ with lib;
           User = "git";
           IdentityFile = "~/.ssh/1p_personal.pub";
           IdentitiesOnly = "yes";
-        };
-
-        # Microsoft/Work GitHub
-        "github.com-microsoft" = {
-          HostName = "github.com";
-          User = "git";
-          IdentitiesOnly = "yes";
-          IdentityFile = "~/.ssh/1p_microsoft.pub";
-        };
-
-        # LinkedIn/Work GitHub
-        "github.com-linkedin" = {
-          HostName = "github.com";
-          User = "git";
-          IdentitiesOnly = "yes";
-          IdentityFile = "~/.ssh/1p_linkedin.pub";
         };
 
         # Rocinante - Linux workstation (Tailscale MagicDNS)
