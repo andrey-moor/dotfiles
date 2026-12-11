@@ -239,6 +239,68 @@ App accounts and licences (Raycast, Obsidian, Craft, Fantastical, Granola,
 Things, Parallels, Little Snitch, Mullvad, ChatGPT) are signed in
 inside each app.
 
+## Firefox
+
+`home/apps/firefox.nix` sets Firefox by enterprise policy. home-manager imports
+the policies into the `org.mozilla.firefox` preferences domain at each switch.
+home-manager writes no file in the Firefox profile, so an existing profile keeps its data.
+
+| Area | What the policies set |
+|---|---|
+| Mozilla | No telemetry, studies, remote feature changes or new tab content. No Mozilla account and no Sync. |
+| DNS | DNS over HTTPS off and locked. Firefox uses the system resolver, MagicDNS through the exit node. |
+| Windows and data | Normal windows, history kept. Cookies and site data are cleared at quit, except for `https://kagi.com`. |
+| Tracking | Strict tracking protection, Global Privacy Control, local network access blocking, two WebRTC address prefs. |
+| HTTPS | HTTPS-Only mode. `localhost` and `127.0.0.1` are exempt. `http://rocinante` is allowed on port 80 only. |
+| Passwords | Firefox's password manager and autofill off. 1Password does it. |
+| Search | Kagi is the default engine. Search suggestions are off. |
+| AI | AI features blocked. Translation stays. |
+| Add-ons | uBlock Origin and 1Password, installed from addons.mozilla.org, allowed in private windows. uBlock's filter lists come from the config. |
+
+Locked settings are greyed out in Firefox. To change one, edit the module and
+run `just switch`.
+
+Before the first switch on a Mac that already has a Firefox profile:
+
+1. Open `about:logins`. If it lists logins, export them and import them into 1Password, because the policies block that page.
+2. Quit Firefox. Copy `~/Library/Application Support/Firefox` to a dated folder.
+
+After the switch:
+
+1. Quit and reopen Firefox.
+2. Accept the add-ons if Firefox asks.
+3. Sign in to the 1Password add-on, and approve its connection to the 1Password app.
+4. Sign in to Kagi once.
+
+Then check, in Firefox:
+
+| Where | Expected |
+|---|---|
+| `about:policies`, **Active** tab | Status Active, 34 policies |
+| `about:policies`, **Errors** tab | Empty |
+| `about:addons` | uBlock Origin and 1Password, no **Remove** button, allowed in private windows |
+| `about:config` | `network.trr.mode` is 5, `browser.privatebrowsing.autostart` is false, both locked |
+| `about:networking#dns` | DoH Mode 5. Sites show TRR false. |
+| A word typed in the address bar | Kagi results |
+| `http://127.0.0.1:8080` | Loads without an HTTPS-Only warning |
+| Quit and reopen | Still signed in to Kagi. Signed out of other sites. |
+| `https://mullvad.net/en/check` | Mullvad VPN in use, no DNS leak, no WebRTC leak |
+
+`just doctor` checks the policies in the domain and reports policies the config
+no longer declares, with the `defaults delete` command to clear them. Doctor
+fails when a higher-ranked policy file exists. Doctor also checks that Firefox
+applied the policies and that both add-ons are active.
+
+These points stay unverified until the first switch on behemoth:
+
+- the policy count on `about:policies`
+- whether Firefox adopts the installed uBlock Origin without a reinstall
+- whether Firefox asks before it enables the add-ons
+- whether `http://rocinante` loads over plain HTTP
+
+The `firefox` cask must stay declared. Its zap removes the profile when the
+cask line goes, because Homebrew cleanup is set to zap.
+
 ## Permissions
 
 macOS asks for these once. Privacy permissions are under System Settings,

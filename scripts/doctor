@@ -120,6 +120,8 @@ let
   # A scope of removed options (alf) throws when read, and counts as unset.
   isSet = v: let r = builtins.tryEval (builtins.isAttrs v && set v != { }); in r.success && r.value;
   others = lib.filterAttrs (n: v: !(builtins.elem n known) && n != "CustomUserPreferences" && n != "CustomSystemPreferences" && isSet v) d;
+  # home/apps/firefox.nix: the policies home-manager imports into this domain.
+  firefox = hm.targets.darwin.defaults."org.mozilla.firefox.plist" or null;
 in
 {
   toplevel = system.config.system.build.toplevel.outPath;
@@ -136,8 +138,13 @@ in
   defaults =
     lib.concatLists (map (n: scope n (if n == "dock" then builtins.removeAttrs d.dock [ "expose-group-by-app" ] else d.${n})) known)
     ++ custom "CustomUserPreferences"
-    ++ customSystem;
+    ++ customSystem
+    ++ values "org.mozilla.firefox" (if firefox == null then { } else firefox);
   unchecked = builtins.attrNames others;
+  firefox = if firefox == null then null else {
+    keys = builtins.attrNames firefox;
+    addons = builtins.attrNames (lib.filterAttrs (_: a: (a.installation_mode or "") == "force_installed") (firefox.ExtensionSettings or { }));
+  };
   agents = named c.launchd.user.agents ++ map (a: a.config.Label) (builtins.filter (a: a.enable) (builtins.attrValues hm.launchd.agents));
   daemons = named c.launchd.daemons;
   builder = c.determinateNix.determinateNixd.builder.state or null;
@@ -346,6 +353,88 @@ fi
 for scope in $(cfg '.unchecked[]'); do
   say skip "defaults $scope" "doctor does not know which domain nix-darwin writes it to"
 done
+
+# --- Firefox ------------------------------------------------------------------
+
+# home/apps/firefox.nix sets Firefox by policy only. The defaults loop above
+# compares the declared policies. These checks look for what that misses.
+# They print key names, add-on ids, counts and paths, never a pref value or
+# the profile's name.
+ff_domain=org.mozilla.firefox
+ff_dir="$home/Library/Application Support/Firefox"
+if [ "$(cfg '.firefox != null')" != true ]; then
+  say skip firefox "the host declares no Firefox policies"
+else
+  # `defaults import` merges keys, so a policy removed from the config stays.
+  # NS and AS keys are the ones macOS's own frameworks write.
+  cfg '.firefox.keys' > "$tmp/firefox-keys.json"
+  left=$("$jq" -r --slurpfile want "$tmp/firefox-keys.json" \
+    '[keys[] | select(test("^(NS|AS)[A-Z]") | not)] - $want[0] | .[]' \
+    "$(export_domain "$ff_domain")" 2>/dev/null)
+  if [ -z "$left" ]; then
+    say ok firefox-leftovers "the $ff_domain domain holds no policy the config lacks"
+  else
+    cmds=
+    for key in $left; do cmds="$cmds; defaults delete $ff_domain $key"; done
+    say todo firefox-leftovers "policies the config no longer declares: $(printf '%s' "$left" | tr '\n' ' '). Run: ${cmds#; }, then restart Firefox"
+  fi
+
+  # Each of these outranks the user's preferences domain.
+  higher=
+  for file in "/Applications/Firefox.app/Contents/Resources/distribution/policies.json" \
+    "/Library/Preferences/$ff_domain.plist" \
+    "/Library/Managed Preferences/$ff_domain.plist" \
+    "/Library/Managed Preferences/$user/$ff_domain.plist"; do
+    [ -e "$file" ] && higher="$higher $file"
+  done
+  if [ -z "$higher" ]; then
+    say ok firefox-sources "no policy source outranks the user's $ff_domain domain"
+  else
+    say fail firefox-sources "these override the config's policies:$higher"
+  fi
+
+  # The profile Firefox opens is the Default= of the [Install...] section.
+  profile=
+  if [ -r "$ff_dir/profiles.ini" ]; then
+    profile=$(awk '/^\[/ { s = /^\[Install/ } s && /^Default=/ { print substr($0, 9); exit }' "$ff_dir/profiles.ini")
+    case "$profile" in
+      "") ;;
+      /*) ;;
+      *) profile="$ff_dir/$profile" ;;
+    esac
+  fi
+  if [ -z "$profile" ] || [ ! -d "$profile" ]; then
+    say todo firefox-profile "no default profile found. Open Firefox once"
+  else
+    if grep -qF 'user_pref("browser.policies.applied", true);' "$profile/prefs.js" 2>/dev/null; then
+      say ok firefox-policies "Firefox has applied policies in the default profile"
+    else
+      say todo firefox-policies "Firefox has not applied policies yet. After just switch, quit and reopen Firefox"
+    fi
+
+    cfg '.firefox.addons' > "$tmp/firefox-addons.json"
+    missing=$("$jq" -r --slurpfile ids "$tmp/firefox-addons.json" \
+      '. as $db | $ids[0][] | select(. as $id | [$db.addons[] | select(.id == $id and .active == true and .userDisabled == false)] | length == 0)' \
+      "$profile/extensions.json" 2>/dev/null)
+    if [ ! -r "$profile/extensions.json" ]; then
+      missing=$("$jq" -r '.[]' "$tmp/firefox-addons.json")
+    fi
+    if [ -z "$missing" ]; then
+      say ok firefox-addons "the $("$jq" length "$tmp/firefox-addons.json") declared add-ons are installed and active"
+    else
+      say todo firefox-addons "not installed or not active: $(printf '%s' "$missing" | tr '\n' ' '). Open Firefox and accept the add-ons it installs"
+    fi
+  fi
+
+  if [ -d "$ff_dir/Profiles" ]; then
+    count=$(find "$ff_dir/Profiles" -mindepth 2 -maxdepth 2 -name user.js 2>/dev/null | wc -l | tr -d ' ')
+    if [ "$count" = 0 ]; then
+      say ok firefox-user-js "no profile has a user.js"
+    else
+      say fail firefox-user-js "$count profile(s) have a user.js. The config sets Firefox by policy only, so a user.js comes from elsewhere"
+    fi
+  fi
+fi
 
 # --- launchd ------------------------------------------------------------------
 

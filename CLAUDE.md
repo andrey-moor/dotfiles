@@ -68,7 +68,7 @@ Layout:
   - `core` — `base` plus the workstation pieces: terminal configs, GPG with the YubiKey tools, the 1Password keys and commit signing, the VPN client
   - `dev` — dev tooling every workstation gets
   - `darwin` / `linux` — platform-only members (`darwin` is for workstation Macs)
-- `home/{shell,dev,linux,profiles}/*.nix` — the feature files themselves.
+- `home/{shell,dev,apps,linux,profiles}/*.nix` — the feature files themselves. `apps` holds desktop apps that are not shell or dev tools. Today that is `firefox.nix`, Firefox's enterprise policies, imported by `home/darwin.nix`. On a Mac it sets `package = null`, so home-manager only imports the policies into the `org.mozilla.firefox` preferences domain and never touches the Firefox profile. `home/linux/firefox.nix` is still the separate Linux module.
 - `modules/darwin/*.nix` — macOS system-level (nix-darwin) modules, imported explicitly by each Mac's host file. `default.nix` is every Mac's base (Determinate Nix, the user, the login shell) and sets `system.primaryUser` from the `user` argument; the other darwin modules and the host read it from there. Each Mac also imports one role: `workstation.nix` (every desktop setting, font, cask, formula and home-manager import the workstations share, by owner decision, plus `homebrew.nix`) or `server.nix` (headless: no sleep, restart after power failure, sshd, `home/base.nix` only). Host roles `containers.nix` (which also installs Rosetta) and `yubikey-share.nix` are imported by the host that has them. A setting only one machine has goes in its host file, as behemoth's Remote Login does.
 - Where a macOS setting goes: a nix-darwin option when one exists (check it against the locked source with `nix eval .#darwinConfigurations.<host>.options.<path>.declarations`), else `system.defaults.CustomUserPreferences` with the domain and key read back from the real Mac by `defaults export`. Every desktop value in `workstation.nix` equals behemoth's on 2026-12-07. `homebrew.masApps` stays unset: once it lists one app, the pinned Homebrew's bundle cleanup uninstalls every App Store app `mas list` shows that the list lacks.
 - `modules/nixos/{base,containers,desktop-hyprland,desktop-theme}.nix` — NixOS system modules, imported by `hosts/rocinante/common.nix`. They take the user name from the `user` argument.
@@ -124,12 +124,13 @@ A value no host sets is a `let` binding in its module, not an option.
 
 ### Checks
 
-`checks.<system>` holds four eval tests. Each one throws while it is evaluated, so `nix flake check --no-build --all-systems` (the CI `flake-check` job) runs them without building anything:
+`checks.<system>` holds five eval tests. Each one throws while it is evaluated, so `nix flake check --no-build --all-systems` (the CI `flake-check` job) runs them without building anything:
 
 - `theme` (`tests/theme.nix`) — the theme library. `just test-theme` prints its result.
 - `imports` (`tests/imports.nix`) — fails when a `.nix` file under `home/` or `modules/` is loaded by no host. It reads each configuration's module `graph`, and evaluates the home-manager user inside a nix-darwin or NixOS host again to read that graph too. The `fixtures` count as hosts, which is how `modules/darwin/server.nix` passes before a real server exists. On rocinante's re-image day it names the Arch-only home modules to delete.
 - `hostnames` (`tests/hostnames.nix`) — fails when a nix-darwin or NixOS host sets a `networking.hostName` that differs from its name in `flake.nix`. `just` and `darwin-rebuild` pick the configuration by host name.
 - `fixtures` (`tests/fixtures.nix`) — instantiates the system derivation of both fixture Macs without building it, then fails when the server fixture has casks or has openvpn or the YubiKey tools in its home packages, or when the workstation fixture's casks differ from behemoth's minus the ones behemoth's host roles (`containers.nix`, `yubikey-share.nix`) declare.
+- `firefox` (`tests/firefox.nix`) — reads the Firefox policies of behemoth and the workstation fixture. It fails when DNS over HTTPS is not off and locked, when telemetry or studies are not disabled, when an add-on other than uBlock Origin and 1Password is force-installed, when a `Preferences` key has a prefix Firefox refuses, or when home-manager would install a Firefox package, declare a profile or write under `~/Library/Application Support/Firefox` or `Mozilla`. It also fails when the server fixture has the Firefox domain.
 
 `checks.x86_64-linux` also holds two NixOS VM tests. They need x86_64 Linux with KVM, so `--no-build` only evaluates them and CI builds them in their own jobs:
 
