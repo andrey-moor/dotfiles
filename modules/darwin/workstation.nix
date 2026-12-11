@@ -224,6 +224,7 @@ in
       "ia-presenter"
       "libreoffice" # word-docs skill previews
       "obsidian"
+      "slack"
       # AI/ML
       "chatgpt" # includes the Codex desktop app since 2026-07
       "claude"
