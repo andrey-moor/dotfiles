@@ -2,7 +2,7 @@
 #
 # Provides VNC server for wlroots-based compositors (Hyprland).
 # Uses password auth for macOS Screen Sharing compatibility.
-# The resolution scripts live in wayvnc-resolution.nix (the Arch host only).
+# The Arch host makes its headless output in wayvnc-headless.nix.
 
 {
   lib,

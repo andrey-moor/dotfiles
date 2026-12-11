@@ -391,7 +391,7 @@ with nobody at the machine. It must come back on the tailnet and serve VNC.
    sections of this file. Then drop `build-rocinante` from the required checks
    in the GitHub branch protection. `nix flake check` then names the home
    modules no host imports any more (`home/linux.nix`,
-   `home/linux/{vhclient,wayvnc-resolution}.nix`): delete them, and
+   `home/linux/{vhclient,wayvnc-headless}.nix`): delete them, and
    `packages/vhclient` with `vhclient.nix`. Remove the `ExecCondition` in
    `home/linux/wayvnc.nix`, and the old `&rocinante` age key from `.sops.yaml`
    (`sops updatekeys secrets/wayvnc.yaml`).
@@ -563,8 +563,9 @@ first. The repo is the source of truth for skills: edit them there.
 
 ## Remote Desktop (VNC)
 
-WayVNC listens on `127.0.0.1:5900` only. From behemoth, open an ssh tunnel
-and point TigerVNC at the local end:
+WayVNC listens on `127.0.0.1:5900` only. From behemoth, `just vnc` opens the
+ssh tunnel and TigerVNC, and `just vnc status` shows the tunnel, the server and
+the lock. By hand:
 
 ```bash
 ssh -N -L 5901:127.0.0.1:5900 rocinante   # leave running
@@ -572,6 +573,18 @@ open -a TigerVNC --args localhost:5901    # in a second terminal
 ```
 
 The user is `andreym` and the password is the sops secret `wayvnc-rocinante`.
-The address is set in `hosts/rocinante/default.nix`. WayVNC reads it from
-`~/.config/wayvnc/config`, which `wayvnc.service` writes each time it starts.
-A hand-started server (`wayvnc --output=VNC`) reads the same file.
+The address and the output are set in `hosts/rocinante/arch.nix`. WayVNC reads
+the address from `~/.config/wayvnc/config`, which `wayvnc.service` writes each
+time it starts.
+
+At each graphical login two user units start after
+`graphical-session.target`. `hypr-headless-output.service`
+(`home/linux/wayvnc-headless.nix`) creates the Hyprland output `VNC` when it is
+missing. `wayvnc.service` then serves that output. Check them with:
+
+```bash
+systemctl --user is-active hypr-headless-output wayvnc
+hyprctl -i 0 monitors all | grep '^Monitor VNC'
+```
+
+The VNC client resizes the output. No physical monitor is involved.

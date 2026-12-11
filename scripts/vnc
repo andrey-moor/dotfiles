@@ -13,7 +13,8 @@
 #
 # unlock asks the remote hyprlock to let go. Anyone who can ssh to the host as
 # this user can do the same, so it adds no new way in. It is a separate command
-# so that it never happens by accident.
+# so that it never happens by accident. A lock screen other than hyprlock, such
+# as Omarchy 4's, cannot be unlocked this way, and unlock says so.
 #
 # DRY_RUN=1 prints the commands instead of running them.
 set -euo pipefail
@@ -76,7 +77,17 @@ open_tunnel() {
 
 remote_user() { ssh -S "$sock" "$host" 'id -un'; }
 
-locked() { ssh -S "$sock" "$host" 'pgrep -x hyprlock > /dev/null'; }
+# Omarchy 3 and the NixOS host lock with hyprlock. Omarchy 4 locks with its own
+# Quickshell shell, and hyprlock is gone. Either way Hyprland lists LOCK in
+# solitaryBlockedBy for each monitor a session lock holds, so that is the test.
+# pgrep stays for a Hyprland too old to report it.
+locked() {
+  ssh -S "$sock" "$host" 'pgrep -x hyprlock > /dev/null || hyprctl -i 0 -j monitors 2> /dev/null | grep -q "\"LOCK\""'
+}
+
+# Only hyprlock can be unlocked from outside. Omarchy 4's lock screen has no
+# unlock call: it unlocks only after a password check.
+hyprlock_runs() { ssh -S "$sock" "$host" 'pgrep -x hyprlock > /dev/null'; }
 
 case "$cmd" in
   up)
@@ -132,9 +143,11 @@ case "$cmd" in
       printf 'ssh -S %s %s pkill -USR1 -x hyprlock\n' "$sock" "$host"
       exit 0
     fi
-    if locked; then
+    if hyprlock_runs; then
       ssh -S "$sock" "$host" 'pkill -USR1 -x hyprlock'
       say "asked hyprlock on $host to unlock"
+    elif locked; then
+      die "the screen on $host is locked by a lock screen with no remote unlock. Type the password in the viewer"
     else
       say "the screen on $host is not locked"
     fi
