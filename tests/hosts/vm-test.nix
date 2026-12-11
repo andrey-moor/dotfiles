@@ -31,15 +31,11 @@ let
     }).homebrew.casks;
 
   # Casks a VM cannot take, from their definitions in the pinned homebrew-cask:
-  #   parallels    its postflight runs `inittool init` as root, which sets up
-  #                a hypervisor. A macOS guest cannot run one, and a failed
-  #                postflight would stop brew bundle and every later step.
   #   mullvad-vpn  its pkg starts a root daemon, net.mullvad.daemon. On
   #                behemoth that daemon holds UDP port 53 and breaks DNS for a
   #                VM (hosts/behemoth/README.md). Inside the guest it would sit
   #                on the network the whole test downloads through.
   excluded = [
-    "parallels"
     "mullvad-vpn"
   ];
 in

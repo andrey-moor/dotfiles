@@ -49,7 +49,6 @@ $env.NIX_SSL_CERT_FILE = (
 $env.PATH = ($env.PATH | split row (char esep)
     | prepend '/usr/local/bin/'
     | prepend '/opt/homebrew/bin'
-    | prepend '/Applications/Parallels Desktop.app/Contents/MacOS/'
     | prepend $"($env.HOME)/.cargo/bin"
     | prepend $"($env.HOME)/.npm-global/bin"
     | prepend $"($env.HOME)/.local/bin"
