@@ -122,6 +122,8 @@ let
   others = lib.filterAttrs (n: v: !(builtins.elem n known) && n != "CustomUserPreferences" && n != "CustomSystemPreferences" && isSet v) d;
   # home/apps/firefox.nix: the policies home-manager imports into this domain.
   firefox = hm.targets.darwin.defaults."org.mozilla.firefox.plist" or null;
+  # modules/darwin/chrome.nix: the policies its configuration profile holds.
+  chrome = c.environment.etc."dotfiles/chrome/policies.json" or null;
 in
 {
   toplevel = system.config.system.build.toplevel.outPath;
@@ -145,6 +147,7 @@ in
     keys = builtins.attrNames firefox;
     addons = builtins.attrNames (lib.filterAttrs (_: a: (a.installation_mode or "") == "force_installed") (firefox.ExtensionSettings or { }));
   };
+  chrome = if chrome == null then null else builtins.fromJSON chrome.text;
   agents = named c.launchd.user.agents ++ map (a: a.config.Label) (builtins.filter (a: a.enable) (builtins.attrValues hm.launchd.agents));
   daemons = named c.launchd.daemons;
   builder = c.determinateNix.determinateNixd.builder.state or null;
@@ -433,6 +436,41 @@ else
     else
       say fail firefox-user-js "$count profile(s) have a user.js. The config sets Firefox by policy only, so a user.js comes from elsewhere"
     fi
+  fi
+fi
+
+# --- Chrome -------------------------------------------------------------------
+
+# modules/darwin/chrome.nix builds a configuration profile that the owner
+# installs by hand. Installed, it writes one managed preferences file per
+# domain, which is what Chrome reads. Each must hold exactly the declared keys
+# and values. Only key names and domain names are printed.
+# CHROME_MANAGED_DIR replaces /Library/Managed Preferences for a test.
+managed_dir=${CHROME_MANAGED_DIR:-/Library/Managed Preferences}
+if [ "$(cfg '.chrome != null')" != true ]; then
+  say skip chrome "the host declares no Chrome policies"
+else
+  install="open /etc/dotfiles/chrome/chrome.mobileconfig, then System Settings, General, Device Management: install it (docs/new-mac.md, Chrome)"
+  missing=''
+  stale=''
+  for domain in $(cfg '.chrome | keys[]'); do
+    file="$managed_dir/$domain.plist"
+    if [ ! -r "$file" ]; then
+      missing="$missing $domain"
+      continue
+    fi
+    cfg ".chrome[\"$domain\"]" > "$tmp/chrome-want.json"
+    plutil -convert json -o "$tmp/chrome-have.json" "$file" 2>/dev/null || printf '{}' > "$tmp/chrome-have.json"
+    same=$("$jq" -n --slurpfile want "$tmp/chrome-want.json" --slurpfile have "$tmp/chrome-have.json" \
+      '$have[0] == $want[0]' 2>/dev/null)
+    [ "$same" = true ] || stale="$stale $domain"
+  done
+  if [ -n "$missing" ]; then
+    say todo chrome "the profile is not installed, no managed preferences for$missing. Run: $install"
+  elif [ -n "$stale" ]; then
+    say todo chrome "the installed profile is stale for$stale. Run: $install"
+  else
+    say ok chrome "the installed profile holds the $(cfg '.chrome["com.google.Chrome"] | length') declared policies"
   fi
 fi
 
