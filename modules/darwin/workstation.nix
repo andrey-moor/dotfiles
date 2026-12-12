@@ -36,6 +36,7 @@ in
   imports = [
     ./homebrew.nix
     ./chrome.nix
+    ./time-machine.nix
   ];
 
   # macOS system preferences. Every value below was read from behemoth on

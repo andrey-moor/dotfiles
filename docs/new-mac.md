@@ -410,6 +410,21 @@ brought every rule back. Unverified on a blank Mac: whether a restore works
 before the network extension is allowed, and which dialogs the first launch
 shows.
 
+## Time Machine
+
+The exclusions are automatic. `modules/darwin/time-machine.nix` lists the
+folders every workstation leaves out, such as VM images, model files and
+caches. A host adds its own. Each switch excludes every declared path that
+exists, with `tmutil addexclusion -p`. A folder made after a switch is left
+out at the next switch. asimov, a Homebrew formula, runs once a day and
+excludes dependency folders such as `node_modules` and `.venv`.
+`just doctor` prints a `time machine` todo for each declared path that is not
+excluded yet.
+
+Choosing the backup disk is manual. System Settings, General, Time Machine:
+add the disk and turn on **Encrypt Backup**. Store the backup password in
+1Password.
+
 ## Config that is not in this repo
 
 | What | Where it lives | How to carry it over |
