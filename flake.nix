@@ -237,7 +237,7 @@
         default = import ./shell.nix { pkgs = mkPkgs system; };
       });
 
-      # The first five throw while they are evaluated, so CI's
+      # The first six throw while they are evaluated, so CI's
       # `nix flake check --no-build` runs them without building anything.
       # The rocinante VM tests boot x86_64 NixOS under KVM. They exist for
       # that system only, and CI builds them in their own jobs.
@@ -262,6 +262,7 @@
             import ./tests/fixtures.nix { inherit lib self fixtures; }
           );
           firefox = pkgs.writeText "firefox-test" (import ./tests/firefox.nix { inherit lib self fixtures; });
+          chrome = pkgs.writeText "chrome-test" (import ./tests/chrome.nix { inherit lib self fixtures; });
         }
         // lib.optionalAttrs (system == "x86_64-linux") {
           rocinante-desktop = pkgs.testers.runNixOSTest (
