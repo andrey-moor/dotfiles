@@ -508,7 +508,7 @@ fi
 if [ "$(cfg '.timeMachine != null')" != true ]; then
   say skip "time machine" "the host declares no exclusions"
 else
-  "$jq" --arg home "$home" '.timeMachine | {home: $home, paths: .excludePaths, contentsExcept: .excludeContentsExcept}' \
+  "$jq" --arg home "$home" '.timeMachine | {home: $home, paths: .excludePaths, contentsExcept: .excludeContentsExcept, nested: .excludeNested}' \
     "$tmp/config.json" > "$tmp/time-machine.json"
   "$here/time-machine" list "$tmp/time-machine.json" > "$tmp/time-machine.paths"
   count=0

@@ -27,6 +27,7 @@ let
       inherit home;
       paths = cfg.excludePaths;
       contentsExcept = cfg.excludeContentsExcept;
+      nested = cfg.excludeNested;
     }
   );
 in
@@ -46,6 +47,16 @@ in
         Entries made after a switch are left out at the next switch.
       '';
     };
+
+    excludeNested = lib.mkOption {
+      type = with lib.types; attrsOf (listOf str);
+      default = { };
+      description = ''
+        A folder under the primary user's home, mapped to relative paths that
+        are left out wherever they occur below it, up to five levels deep.
+        Folders made after a switch are left out at the next switch.
+      '';
+    };
   };
 
   config = {
@@ -56,9 +67,12 @@ in
       "OrbStack"
       ".cache"
       ".npm"
-      "vm-isos"
-      "Parallels"
+      # Throwaway work, by convention on every Mac.
+      "scratch"
     ];
+
+    # Agent worktrees. Their commits live in the repository's .git.
+    modules.darwin.timeMachine.excludeNested.Documents = [ ".claude/worktrees" ];
 
     # After home-manager's activation, so folders it creates are excluded too.
     system.activationScripts.postActivation.text = lib.mkAfter ''

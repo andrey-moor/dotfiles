@@ -113,7 +113,7 @@ These 7 modules keep options, under their existing `modules.*` names. Hosts set 
 | `modules.desktop.theme` | `name`, `cursorSize`, read-only `data` (the home-manager side the role modules read), plus `modules.desktop.terminalDesktopEntry` |
 | `modules.shell.git` | `userName`, `userEmail` (no default, set once in `home/profiles/andreym.nix`, read by `git.nix` and `home/dev/jj.nix`) |
 | `modules.dev.claude` | `obsidianVault` (adds the obsidian MCP server when set) |
-| `modules.darwin.timeMachine` | `excludePaths`, `excludeContentsExcept` (Time Machine exclusions under the user's home, added to by behemoth) |
+| `modules.darwin.timeMachine` | `excludePaths`, `excludeContentsExcept`, `excludeNested` (Time Machine exclusions under the user's home. Every Mac leaves out `~/scratch` and every `.claude/worktrees` under `~/Documents`. behemoth adds two bytecode scratch folders until they move into `~/scratch`) |
 
 A value no host sets is a `let` binding in its module, not an option.
 

@@ -51,22 +51,10 @@
   ];
 
   # Time Machine leaves these out, on top of modules/darwin/time-machine.nix.
-  # They are scratch and build output of the bytecode work, which can be made
-  # again. Its sources, rg-judge, rg-toolchains, the repo's .git, ghidra, bin,
-  # data, src and harness stay in the backup.
+  # Both are scratch of the bytecode work, kept here only until that session
+  # moves them into ~/scratch, which every Mac leaves out.
   modules.darwin.timeMachine = {
-    excludePaths = [
-      "rg-w12"
-      "rg-mf"
-      "rg-lib-scratch"
-      "rg-byteid"
-      "Documents/Personal/bytecode/.claude/worktrees"
-      "Documents/Personal/bytecode/build"
-      "Documents/Personal/bytecode/Testing"
-      "Documents/Personal/bytecode/.pytest_cache"
-      "Documents/Personal/bytecode/.direnv"
-      "Documents/Personal/bytecode/tmp"
-    ];
+    excludePaths = [ "rg-w12" ];
     # Everything in k37-scratch except console, which stays backed up. An
     # entry made there after a switch is backed up until the next switch.
     excludeContentsExcept."k37-scratch" = [ "console" ];
