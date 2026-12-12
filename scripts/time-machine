@@ -4,11 +4,14 @@
 #   scripts/time-machine <list|apply> <spec.json>
 #
 # The spec is the JSON the module writes:
-#   {"home": "/Users/me", "paths": ["rel", ...], "contentsExcept": {"dir": ["keep", ...]}}
+#   {"home": "/Users/me", "paths": ["rel", ...], "contentsExcept": {"dir": ["keep", ...]},
+#    "nested": {"dir": ["rel", ...]}}
 # Every path is relative to home. A contentsExcept entry stands for each
 # top-level entry of dir, hidden ones too, except the names it keeps. Time
 # Machine cannot back up a child of an excluded folder, so this is how a folder
-# stays backed up inside a parent that is mostly excluded.
+# stays backed up inside a parent that is mostly excluded. A nested entry
+# stands for each folder below dir, up to five levels deep, whose path ends in
+# one of its relative paths.
 #
 # list   prints each declared path that exists, one absolute path per line.
 # apply  runs `tmutil addexclusion -p` on each listed path that `tmutil
@@ -50,6 +53,12 @@ list() {
         continue
       fi
       printf '%s\n' "$entry"
+    done
+  done
+  "$jq" -r '(.nested // {}) | keys[]' "$spec" | while IFS= read -r dir; do
+    [ -d "$home/$dir" ] || continue
+    "$jq" -r --arg d "$dir" '.nested[$d][]' "$spec" | while IFS= read -r rel; do
+      find "$home/$dir" -maxdepth 6 -type d -path "*/$rel" -prune -print 2> /dev/null
     done
   done
 }

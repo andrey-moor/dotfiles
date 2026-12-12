@@ -414,7 +414,9 @@ shows.
 
 The exclusions are automatic. `modules/darwin/time-machine.nix` lists the
 folders every workstation leaves out, such as VM images, model files and
-caches. A host adds its own. Each switch excludes every declared path that
+caches, every `.claude/worktrees` folder under `~/Documents`, and `~/scratch`.
+Put throwaway work in `~/scratch`, and it stays out of the backup. A host
+adds its own. Each switch excludes every declared path that
 exists, with `tmutil addexclusion -p`. A folder made after a switch is left
 out at the next switch. asimov, a Homebrew formula, runs once a day and
 excludes dependency folders such as `node_modules` and `.venv`.
