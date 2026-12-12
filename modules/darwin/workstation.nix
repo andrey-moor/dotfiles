@@ -35,6 +35,7 @@ in
 {
   imports = [
     ./homebrew.nix
+    ./chrome.nix
   ];
 
   # macOS system preferences. Every value below was read from behemoth on
@@ -214,6 +215,9 @@ in
       "grok-build-app" # Cursor, renamed upstream in 2026-12
       "rex-app" # Rex by Superlogical, terminal multiplexer
       # Browsers
+      # Do not remove this line casually either. The cask's zap deletes every
+      # Chrome profile (~/Library/Application Support/Google/Chrome), the
+      # work profile included. modules/darwin/chrome.nix holds the policies.
       "google-chrome"
       # Do not remove this line casually. The cask's zap deletes the profile
       # (~/Library/Application Support/Firefox) and the org.mozilla.firefox

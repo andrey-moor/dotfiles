@@ -23,6 +23,7 @@ followed it.
 | User, login shell | nix-darwin | `modules/darwin/default.nix` (every Mac) |
 | Desktop settings: Dock, Finder, keyboard, trackpad, input sources, shortcuts, menu bar clock, firewall, updates, Touch ID for sudo | nix-darwin | `modules/darwin/workstation.nix` |
 | Fonts | nix-darwin, in `/Library/Fonts/Nix Fonts` | `modules/darwin/workstation.nix` |
+| Chrome policies, a configuration profile you install by hand | nix-darwin, in `/etc/dotfiles/chrome` | `modules/darwin/chrome.nix` |
 | Remote Login and its key | nix-darwin | the host file (behemoth only today) |
 | Power and Remote Login on a server | nix-darwin | `modules/darwin/server.nix` |
 | GUI apps and a few CLI tools | Homebrew, pinned by flake inputs | `modules/darwin/workstation.nix`, `modules/darwin/homebrew.nix` |
@@ -95,7 +96,7 @@ in `README.md` describes both.
    ```
 9. **Run `just doctor` until it shows no `todo` and no `fail`.** Each `todo`
    names the place to click. The sections below hold the detail: Manual
-   installs, Sign-ins, Permissions, Config that is not in this repo, then what
+   installs, Sign-ins, Chrome, Permissions, Config that is not in this repo, then what
    the host's own README adds. Doctor ends with the few steps it cannot check.
    For Little Snitch, follow Little Snitch lists below.
 
@@ -117,8 +118,8 @@ agents and home-manager links are what the config says.
 What it cannot prove:
 
 - App Store apps. A VM has no Apple ID, so the app tables stay `todo`.
-- Sign-ins, extension approvals and privacy permissions. Doctor lists them
-  as `todo`, and the VM cannot clear them.
+- Sign-ins, extension approvals, privacy permissions and the Chrome profile.
+  Doctor lists them as `todo`, and the VM cannot clear them.
 - Touch ID, FileVault and real hardware such as displays, cameras and
   keyboards.
 - Gatekeeper prompts. The vendor's image turns Gatekeeper off.
@@ -300,6 +301,58 @@ These points stay unverified until the first switch on behemoth:
 
 The `firefox` cask must stay declared. Its zap removes the profile when the
 cask line goes, because Homebrew cleanup is set to zap.
+
+## Chrome
+
+The module `modules/darwin/chrome.nix` sets Chrome by enterprise policy.
+Chrome on macOS treats a policy as mandatory only when a configuration profile installs it.
+nix-darwin cannot install a profile, so the switch only builds it into
+`/etc/dotfiles/chrome/chrome.mobileconfig`. You install it by hand. The
+policies apply to every Chrome profile, the work profile included.
+
+| Area | What the policies set |
+|---|---|
+| DNS | Secure DNS off. Chrome uses the system resolver, MagicDNS through the exit node. |
+| Google | No URL collection, error reports, surveys, spelling service, translation, shopping, leak checks or field trials except critical fixes. Standard Safe Browsing without deep scanning. |
+| Network | No prediction or preconnect. WebRTC offers only the default route's address. HTTPS-Only mode, `rocinante` allowed over plain HTTP. |
+| Tracking | Third-party cookies blocked. Cookies are kept at quit. |
+| Passwords | Chrome's password manager, autofill and payment queries off. 1Password does it. |
+| AI | Gemini, AI Mode, writing help and the other AI features blocked. No on-device model. |
+| Extensions | uBlock Origin Lite, 1Password and Kagi Privacy Pass, force-installed from the Chrome Web Store through `ExtensionSettings`. uBlock Origin Lite adds URL tracking protection and LAN blocking. |
+
+Sign-in and Sync are left alone, so the work profile keeps working. Chrome
+ignores the default search engine and usage statistics policies on a Mac
+without MDM, so both stay manual.
+
+Before the first install, open `chrome://password-manager` in each Chrome
+profile. Export any saved passwords and import them into 1Password, because
+the policies turn the password manager off.
+
+After `just switch`, and again after each change to the module:
+
+1. Run `open /etc/dotfiles/chrome/chrome.mobileconfig`. macOS reports that the profile was downloaded.
+2. Open **System Settings**, **General**, **Device Management**. Double-click **Chrome policies (dotfiles)**, click **Install** and enter the account password.
+3. In Chrome, open `chrome://policy` and click **Reload policies**, or restart Chrome.
+4. In each Chrome profile, open `chrome://settings/searchEngines` and make Kagi the default, with `https://kagi.com/search?q=%s`.
+5. In each Chrome profile, check that **Help improve Chrome's features and performance** stays off.
+
+`chrome://policy` then lists 38 policies with source **Platform**, level
+**Mandatory** and scope **Machine**. A new version of the profile replaces
+the installed one, because its identifier never changes.
+
+`just doctor` compares `/Library/Managed Preferences/com.google.Chrome.plist`
+and uBlock Origin Lite's file with the declared policies. Doctor reports a
+`todo` when the profile is missing or older than the config.
+
+These points stay unverified until the first install on behemoth:
+
+- whether macOS 26 applies a hand-installed device profile of this type. If it does not, a user-scope profile is the fallback
+- whether macOS adds keys of its own to the managed preferences files, which doctor would report as stale
+- the conflicts `chrome://policy` shows in the work profile
+
+To undo, remove the profile in **System Settings**, **General**, **Device
+Management** and restart Chrome. The `google-chrome` cask must stay declared.
+Its zap removes every Chrome profile when the cask line goes.
 
 ## Permissions
 

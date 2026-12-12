@@ -70,11 +70,12 @@ TART_DIR=${TART_HOME:-$HOME/.tart}
 export TART_NO_AUTO_PRUNE=1
 
 # The todo lines a VM can never clear: sign-ins, extension approvals and
-# privacy permissions, for the casks tests/hosts/vm-test.nix keeps. The
-# `app ...` todos come from the app tables in docs/new-mac.md, see
+# privacy permissions, for the casks tests/hosts/vm-test.nix keeps, and the
+# Chrome profile, which only System Settings installs. The `app ...` todos come from the app tables in docs/new-mac.md, see
 # expected_todos. A pass is no fail and exactly these todos.
 VM_TODOS='1password-cli
 atuin
+chrome
 extension Imaging Edge Webcam
 extension Karabiner-Elements
 extension Little Snitch
