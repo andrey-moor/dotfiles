@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Apply or list the Time Machine exclusions of modules/darwin/time-machine.nix.
+#
+#   scripts/time-machine <list|apply> <spec.json>
+#
+# The spec is the JSON the module writes:
+#   {"home": "/Users/me", "paths": ["rel", ...], "contentsExcept": {"dir": ["keep", ...]}}
+# Every path is relative to home. A contentsExcept entry stands for each
+# top-level entry of dir, hidden ones too, except the names it keeps. Time
+# Machine cannot back up a child of an excluded folder, so this is how a folder
+# stays backed up inside a parent that is mostly excluded.
+#
+# list   prints each declared path that exists, one absolute path per line.
+# apply  runs `tmutil addexclusion -p` on each listed path that `tmutil
+#        isexcluded` does not already report. That is a fixed-path exclusion,
+#        kept in /Library/Preferences/com.apple.TimeMachine.plist. It needs
+#        root and Full Disk Access. DRY_RUN=1 prints the commands instead.
+#        It never removes an exclusion.
+#
+# It runs under macOS's own bash 3.2. The switch runs apply as root, and
+# scripts/doctor runs list.
+set -uo pipefail
+
+jq=/usr/bin/jq
+tmutil=/usr/bin/tmutil
+
+usage() {
+  sed -n '4p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 64
+}
+
+[ $# -eq 2 ] || usage
+spec=$2
+[ -r "$spec" ] || usage
+
+list() {
+  local home rel dir keep entry
+  home=$("$jq" -r .home "$spec") || return 1
+  "$jq" -r '.paths[]' "$spec" | while IFS= read -r rel; do
+    if [ -e "$home/$rel" ]; then
+      printf '%s\n' "$home/$rel"
+    fi
+  done
+  "$jq" -r '.contentsExcept | keys[]' "$spec" | while IFS= read -r dir; do
+    [ -d "$home/$dir" ] || continue
+    keep=$("$jq" -r --arg d "$dir" '.contentsExcept[$d][]' "$spec")
+    for entry in "$home/$dir"/* "$home/$dir"/.[!.]* "$home/$dir"/..?*; do
+      [ -e "$entry" ] || continue
+      if printf '%s\n' "$keep" | grep -Fqx -- "${entry##*/}"; then
+        continue
+      fi
+      printf '%s\n' "$entry"
+    done
+  done
+}
+
+apply() {
+  local paths path added=0
+  paths=$(list) || return 1
+  [ -n "$paths" ] || return 0
+  while IFS= read -r path; do
+    case "$("$tmutil" isexcluded "$path" 2> /dev/null)" in
+      '[Excluded]'*) continue ;;
+    esac
+    if [ -n "${DRY_RUN:-}" ]; then
+      printf 'tmutil addexclusion -p %q\n' "$path"
+    elif "$tmutil" addexclusion -p "$path"; then
+      added=$((added + 1))
+    else
+      printf 'time-machine: could not exclude %s\n' "$path" >&2
+    fi
+  done <<< "$paths"
+  if [ "$added" -gt 0 ]; then
+    printf 'time-machine: excluded %d paths from Time Machine\n' "$added" >&2
+  fi
+}
+
+case "$1" in
+  list) list ;;
+  apply) apply ;;
+  *) usage ;;
+esac

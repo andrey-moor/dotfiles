@@ -103,7 +103,7 @@ under a generated `theme` table.
 
 ### Parameterized Modules
 
-These 6 modules keep options, under their existing `modules.*` names. Hosts set values, imports still do the enabling. No module has an `enable` flag:
+These 7 modules keep options, under their existing `modules.*` names. Hosts set values, imports still do the enabling. No module has an `enable` flag:
 
 | Option path | What it configures |
 |-------------|--------------------|
@@ -113,6 +113,7 @@ These 6 modules keep options, under their existing `modules.*` names. Hosts set 
 | `modules.desktop.theme` | `name`, `cursorSize`, read-only `data` (the home-manager side the role modules read), plus `modules.desktop.terminalDesktopEntry` |
 | `modules.shell.git` | `userName`, `userEmail` (no default, set once in `home/profiles/andreym.nix`, read by `git.nix` and `home/dev/jj.nix`) |
 | `modules.dev.claude` | `obsidianVault` (adds the obsidian MCP server when set) |
+| `modules.darwin.timeMachine` | `excludePaths`, `excludeContentsExcept` (Time Machine exclusions under the user's home, added to by behemoth) |
 
 A value no host sets is a `let` binding in its module, not an option.
 
@@ -184,6 +185,13 @@ editing it. The manual and App Store apps it expects are the runbook table rows 
 `/Applications/...app` cell. It must stay bash 3.2, sudo-free and silent about secrets
 (exit codes, counts and file existence only). `hosts/behemoth/README.md` lists only what differs on behemoth:
 its host roles, the Linux builder and Mullvad.
+
+**Time Machine:** `modules/darwin/time-machine.nix`, imported by `workstation.nix`, declares the
+paths Time Machine leaves out. A host adds its own with `modules.darwin.timeMachine`. Each switch runs
+`scripts/time-machine apply` as root, which excludes each declared path that exists with
+`tmutil addexclusion -p` and never removes an exclusion. `DRY_RUN=1` prints the commands. asimov
+(a Homebrew formula, nixpkgs lacks it) runs daily as a user agent and excludes dependency folders.
+`just doctor` checks every path. The backup disk is chosen by hand, see `docs/new-mac.md`.
 
 **Little Snitch:** `config/little-snitch/seed.lsbackup` holds the subscribed lists and rule
 groups, no rules. `scripts/little-snitch` (`just ls-seed`, `just ls-status`) restores and reads it

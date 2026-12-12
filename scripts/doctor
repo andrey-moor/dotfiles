@@ -159,6 +159,7 @@ in
   gitSigning = hm.programs.git.signing.signByDefault == true && hm.programs.git.signing.format == "ssh";
   gh = builtins.elem "gh" (map lib.getName hm.home.packages);
   atuin = hm.programs.atuin.enable;
+  timeMachine = c.modules.darwin.timeMachine or null;
 }'
 
 if ! ROOT="$root" HOST_NAME="$host" nix eval --json --impure --option warn-dirty false \
@@ -498,6 +499,31 @@ if cfg_has '.casks | map(sub(".*/"; ""))' orbstack; then
   else
     say fail rosetta "not installed. Run: just switch"
   fi
+fi
+
+# --- Time Machine -------------------------------------------------------------
+
+# scripts/time-machine expands the declared exclusions to the paths that exist,
+# as the switch does. tmutil isexcluded needs no sudo.
+if [ "$(cfg '.timeMachine != null')" != true ]; then
+  say skip "time machine" "the host declares no exclusions"
+else
+  "$jq" --arg home "$home" '.timeMachine | {home: $home, paths: .excludePaths, contentsExcept: .excludeContentsExcept}' \
+    "$tmp/config.json" > "$tmp/time-machine.json"
+  "$here/time-machine" list "$tmp/time-machine.json" > "$tmp/time-machine.paths"
+  count=0
+  bad=0
+  while IFS= read -r path; do
+    count=$((count + 1))
+    case "$(tmutil isexcluded "$path" 2> /dev/null)" in
+      '[Excluded]'*) ;;
+      *)
+        bad=$((bad + 1))
+        say todo "time machine" "$path is not excluded. Run: just switch"
+        ;;
+    esac
+  done < "$tmp/time-machine.paths"
+  [ "$bad" != 0 ] || say ok "time machine" "the $count declared paths that exist are excluded"
 fi
 
 # --- the containers role ------------------------------------------------------
