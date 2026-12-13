@@ -318,7 +318,7 @@ policies apply to every Chrome profile, the work profile included.
 | Tracking | Third-party cookies blocked. Cookies are kept at quit. |
 | Passwords | Chrome's password manager, autofill and payment queries off. 1Password does it. |
 | AI | Gemini, AI Mode, writing help and the other AI features blocked. No on-device model. |
-| Extensions | uBlock Origin Lite, 1Password and Kagi Privacy Pass, force-installed from the Chrome Web Store through `ExtensionSettings`. uBlock Origin Lite adds URL tracking protection and LAN blocking. |
+| Extensions | uBlock Origin Lite, 1Password and Kagi Privacy Pass, force-installed from the Chrome Web Store through `ExtensionSettings`. |
 
 Sign-in and Sync are left alone, so the work profile keeps working. Chrome
 ignores the default search engine and usage statistics policies on a Mac
@@ -335,20 +335,21 @@ After `just switch`, and again after each change to the module:
 3. In Chrome, open `chrome://policy` and click **Reload policies**, or restart Chrome.
 4. In each Chrome profile, open `chrome://settings/searchEngines` and make Kagi the default, with `https://kagi.com/search?q=%s`.
 5. In each Chrome profile, check that **Help improve Chrome's features and performance** stays off.
+6. In each Chrome profile, open uBlock Origin Lite's settings, **Filter lists**, and turn on **AdGuard URL Tracking Protection** and **Block outsider intrusion into LAN**. These match the Firefox lists. macOS did not apply them from the profile.
 
 `chrome://policy` then lists 38 policies with source **Platform**, level
 **Mandatory** and scope **Machine**. A new version of the profile replaces
 the installed one, because its identifier never changes.
 
 `just doctor` compares `/Library/Managed Preferences/com.google.Chrome.plist`
-and uBlock Origin Lite's file with the declared policies. Doctor reports a
-`todo` when the profile is missing or older than the config.
+with the declared policies. Doctor reports a `todo` when the profile is
+missing or older than the config.
 
-These points stay unverified until the first install on behemoth:
-
-- whether macOS 26 applies a hand-installed device profile of this type. If it does not, a user-scope profile is the fallback
-- whether macOS adds keys of its own to the managed preferences files, which doctor would report as stale
-- the conflicts `chrome://policy` shows in the work profile
+The first install on behemoth (macOS 26.5.1, 2026-12-13) showed that macOS
+applies a hand-installed device profile and adds no keys of its own. It did
+not write a second domain for an extension's managed storage, so the profile
+holds Chrome's domain only. The conflicts `chrome://policy` shows in the work
+profile are still unchecked.
 
 To undo, remove the profile in **System Settings**, **General**, **Device
 Management** and restart Chrome. The `google-chrome` cask must stay declared.

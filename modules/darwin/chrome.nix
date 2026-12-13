@@ -103,19 +103,12 @@ let
     };
   };
 
-  # uBlock Origin Lite's managed storage. Its default rulesets stay on. These
-  # two match the Firefox lists.
-  ublockLiteSettings = {
-    rulesets = [
-      "+adguard-spyware-url"
-      "+block-lan"
-    ];
-    disableFirstRunPage = true;
-  };
-
+  # Only Chrome's own domain. On behemoth (macOS 26.5.1, 2026-12-13) a
+  # hand-installed profile wrote com.google.Chrome but not uBlock Origin
+  # Lite's com.google.Chrome.extensions.<id> domain, even after mcxrefresh.
+  # Its two extra rulesets are set by hand, see docs/new-mac.md.
   domains = {
     "com.google.Chrome" = policies;
-    "com.google.Chrome.extensions.${ublockLite}" = ublockLiteSettings;
   };
   policiesJson = builtins.toJSON domains;
 
