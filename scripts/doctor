@@ -152,6 +152,8 @@ in
   daemons = named c.launchd.daemons;
   builder = c.determinateNix.determinateNixd.builder.state or null;
   sshd = c.services.openssh.enable;
+  # modules/darwin/screen-sharing.nix: its activation line turns it on.
+  screenSharing = lib.hasInfix "system/com.apple.screensharing" c.system.activationScripts.postActivation.text;
   authorizedKeys = account.openssh.authorizedKeys.keys != [ ];
   dotfilesDir = system._module.specialArgs.dotfilesDir;
   homeFiles = map (x: x.target) (builtins.filter (x: x.enable) (builtins.attrValues hm.home.file));
@@ -611,6 +613,18 @@ case "$(cfg '.sshd')" in
     ;;
   *) say skip remote-login "the config leaves Remote Login to macOS" ;;
 esac
+
+# --- Screen Sharing -----------------------------------------------------------
+
+if [ "$(cfg '.screenSharing')" = true ]; then
+  if launchctl print system/com.apple.screensharing > /dev/null 2>&1; then
+    say ok screen-sharing "the Screen Sharing service is loaded"
+  else
+    say fail screen-sharing "the Screen Sharing service is not loaded. Run: just switch"
+  fi
+else
+  say skip screen-sharing "the config leaves Screen Sharing to macOS"
+fi
 
 # --- the checkout and home-manager's files ------------------------------------
 

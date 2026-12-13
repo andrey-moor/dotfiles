@@ -15,6 +15,7 @@
     ../../modules/darwin/default.nix
     ../../modules/darwin/containers.nix
     ../../modules/darwin/workstation.nix
+    ../../modules/darwin/screen-sharing.nix
     ../../modules/darwin/yubikey-share.nix
   ];
 
