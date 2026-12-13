@@ -14,9 +14,11 @@ to rocinante) and the native Linux builder.
 - **FlakeHub:** the host declares the native Linux builder, so step 8 applies.
 - **Remote Login:** declared in `hosts/behemoth/default.nix`, keys only, with
   the personal 1Password key.
-- **Screen Sharing:** on through `modules/darwin/screen-sharing.nix`, for the
-  iPad over Tailscale. It signs in with the macOS account. The Mac must be
-  awake to answer.
+- **Remote access:** `modules/darwin/remote-access.nix` turns on Screen
+  Sharing, keeps the Mac awake on power and stops automatic macOS installs,
+  so an iPad can use it over Tailscale while it stays home. Leave the lid
+  open. After a restart, FileVault waits before Tailscale starts: unlock it
+  over ssh from rocinante with `ssh behemoth.local`, then type the password.
 - **OrbStack:** open it once to finish its own setup. Turn on its Kubernetes
   in OrbStack's settings. `orbctl config show` prints `k8s.enable: true` when
   it is on.
