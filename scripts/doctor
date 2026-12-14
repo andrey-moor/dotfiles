@@ -622,6 +622,17 @@ if [ "$(cfg '.screenSharing')" = true ]; then
   else
     say fail screen-sharing "the Screen Sharing service is not loaded. Run: just switch"
   fi
+  # Loaded from the command line, Screen Sharing only watches: the screen stays
+  # black and input is ignored. macOS grants capture and input only when a
+  # person turns it on in System Settings.
+  if ! grants=$(sqlite3 -readonly "file:/Library/Application Support/com.apple.TCC/TCC.db?mode=ro" \
+    "select count(*) from access where client = 'com.apple.screensharing.agent' and auth_value = 2 and service in ('kTCCServiceScreenCapture', 'kTCCServicePostEvent')" 2>/dev/null); then
+    say todo screen-sharing-control "this terminal cannot read the permission list. Confirm that a viewer can type and click"
+  elif [ "$grants" = 2 ]; then
+    say ok screen-sharing-control "viewers may capture the screen and send input"
+  else
+    say todo screen-sharing-control "viewers can only watch. System Settings, General, Sharing: turn Screen Sharing off and on (docs/new-mac.md)"
+  fi
   ac_sleep=$(pmset -g custom | awk '/^AC Power:/{ac=1} /^Battery Power:/{ac=0} ac && $1=="sleep"{print $2}')
   if [ "$ac_sleep" = 0 ]; then
     say ok sleep-on-power "the Mac does not sleep on power"

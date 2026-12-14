@@ -6,7 +6,10 @@
 #   * Screen Sharing. Apple's own VNC server, signed in with the macOS account.
 #     nix-darwin has no option for it, so this follows how nix-darwin's
 #     openssh module switches Remote Login on. It listens on every interface,
-#     so it is reachable from the tailnet and the local network.
+#     so it is reachable from the tailnet and the local network. Loaded this
+#     way it only watches: macOS grants screen capture and input only when a
+#     person turns it on in System Settings. That stays a manual step
+#     (docs/new-mac.md), and `just doctor` checks both grants.
 #   * No sleep on power. Tailscale cannot wake a sleeping Mac. Battery
 #     settings stay as they are. A MacBook still sleeps when its lid closes
 #     without an external display.
