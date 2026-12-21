@@ -41,6 +41,15 @@ in
   # Inside the Dandy folder git signs with the Dandy key. The work email stays
   # out of this public repo: it lives in ~/Documents/Dandy/.gitconfig, a local
   # file git skips while it is missing.
+  # Dandy's repos are under the orthly organization. Git sends their GitHub
+  # addresses, ssh or https, through the github.com-dandy alias, so a URL
+  # copied from GitHub clones, fetches and pushes with the Dandy key, in any
+  # folder.
+  programs.git.settings.url."git@github.com-dandy:orthly/".insteadOf = [
+    "git@github.com:orthly/"
+    "https://github.com/orthly/"
+  ];
+
   programs.git.includes = [
     {
       condition = "gitdir:${dandyDir}";
