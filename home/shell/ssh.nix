@@ -99,6 +99,14 @@ with lib;
           IdentitiesOnly = "yes";
         };
 
+        # Second GitHub account: git@github.com-dandy:<org>/<repo>.git
+        "github.com-dandy" = {
+          HostName = "github.com";
+          User = "git";
+          IdentityFile = "~/.ssh/1p_dandy.pub";
+          IdentitiesOnly = "yes";
+        };
+
         # Rocinante - Linux workstation (Tailscale MagicDNS)
         "rocinante" = {
           User = user;
