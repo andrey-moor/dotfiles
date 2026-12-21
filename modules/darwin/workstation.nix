@@ -259,7 +259,7 @@ in
       "gcloud-cli" # renamed upstream from google-cloud-sdk
       "vercel"
       # Utilities
-      "balenaetcher"
+      "etcher" # renamed upstream from balenaetcher
       "tigervnc" # renamed upstream from tigervnc-viewer
     ];
     brews = [
