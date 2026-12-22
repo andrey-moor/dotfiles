@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>LESSON TITLE</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:30px 4vw 70px;background:#f6f5ef;color:#193542;font:17px/1.55 system-ui;max-width:1240px}h1,h2{font:normal clamp(32px,5vw,56px)/1.1 Georgia;letter-spacing:-.035em;margin:.5em 0}h2{font-size:clamp(27px,3.3vw,36px)}p{max-width:78ch}small,summary{font:600 13px/1.5 ui-monospace,monospace;color:#08695e}summary,button{cursor:pointer}section{margin:30px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));gap:16px}article,figure,.panel{margin:0;padding:18px;background:white;border:1px solid #d2ddd8;border-radius:14px;min-width:0;overflow-wrap:anywhere}figure{background:#f9fcfa;overflow:auto}svg{display:block;max-width:100%;height:auto;margin:auto}button,select{color:inherit;background:white;border:1px solid #98afa9;border-radius:8px;padding:9px 13px;font:inherit;margin:3px}button[aria-pressed=true]{background:#105f57;color:white}button:disabled{opacity:.45}:focus-visible{outline:3px solid #1674ac}a{color:#08695e}details{margin:14px 0}summary{padding:6px 0}.note{padding:14px;border-left:4px solid #087767;background:#e0f1e9}.warn{border-color:#b54422;background:#ffeadc}pre{tab-size:4;padding:14px;background:#102632;color:#ebf1f4;border-radius:10px;overflow:auto;font:14px/1.65 ui-monospace,monospace}pre span{display:block;min-width:100%;width:max-content}pre b{display:inline-block;text-align:right;width:4em;padding-right:1em;color:#9bb5c2;user-select:none}pre .focus{background:#23564c;color:white}dialog{border:0;border-radius:14px;width:min(95vw,960px);color:inherit}dialog::backdrop{background:#102632bf}[hidden]{display:none!important}@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<main><!-- LESSON --></main>
+<dialog id="excerpt"><form method="dialog"><button style="float:right">Close ×</button></form><small id="where"></small><p id="why"></p><pre id="lines" tabindex="0"></pre><a id="permalink" target="_blank" rel="noopener noreferrer" hidden>Full source ↗</a></dialog>
+<script>
+const excerpts=/* SOURCES */{};
+function showSource(key){
+const item=excerpts[key],get=id=>document.getElementById(id);
+get('where').textContent=item.path+' · '+item.rev;
+get('why').textContent=item.why;
+get('lines').replaceChildren(...item.lines.map((s,i)=>{let row=document.createElement('span'),n=document.createElement('b');n.textContent=item.start+i;row.append(n,s);if(item.start+i===item.focus)row.className='focus';return row}));
+let a=get('permalink');a.hidden=!item.url;if(item.url)a.href=item.url;
+get('excerpt').showModal();get('lines').querySelector('.focus')?.scrollIntoView({block:'nearest'})
+}
+</script>
+</html>
