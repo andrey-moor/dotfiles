@@ -1,6 +1,6 @@
 # Document and learning skills
 
-Five personal skills and one plugin that share three contracts. This file says how they fit, where they live, how to test them, and how to extend or split them. Written 2026-09-14, updated 2026-09-15.
+Six personal skills and one plugin. Five of the skills share three contracts. This file says how they fit, where they live, how to test them, and how to extend or split them. Written 2026-09-14, updated 2026-09-15.
 
 ## The map
 
@@ -22,6 +22,7 @@ plain-prose ──(words in every output)──►  learn ──► study.md ─
 | `doc-diagrams` | Draw, recolor, check, and render a figure for a document or lesson | diagram-design plugin, Chromium, Playwright core, Python 3.10+ | `figure.html`, `figure.png` |
 | `word-docs` | Markdown with front matter to a .docx in Word's default styles, and a PDF when asked | plain-prose, doc-diagrams, docx, marked, jszip, LibreOffice, poppler | `doc.docx`, `doc.pdf` |
 | `learn` | Teach a topic from notes as an interactive study page | research-notes, plain-prose, doc-diagrams, marked | `study.md`, `study.html` |
+| `cutaway` | Teach a codebase or mechanism as one standalone interactive HTML lesson with source excerpts and SVG illustrations. Uses none of the contracts below. | nothing, its shell and figure references are in `assets/` | `<lesson>.html` |
 
 Rule of the design: **sourcing, wording, drawing, and rendering are separate jobs.** A skill owns one of them and requires the others by name. Nothing is duplicated across skills.
 
