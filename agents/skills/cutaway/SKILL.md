@@ -21,6 +21,12 @@ Before drawing, inspect the [visual references](assets/figures.html). They show 
 
 Tie the picture to the same state as its numbers and controls. Verify that the exact items, labels and counter changes agree. Review the default, a contrasting state and a failure or limit case at desktop and narrow widths. Ask what a reader can infer with captions covered. Compare a candidate with the reference at the same display size for legibility, recognizable parts, depth and visual continuity. Fix any collision, unearned detail or ambiguous state before delivery.
 
+## Make the cause visible
+
+Choose one plausible misunderstanding and a new situation the learner should be able to reason through. Find the smallest visible difference that explains the outcome. Where the mechanism is hidden, pair the whole system with a linked close-up. Mark the exact region in both views. For code, the close-up could be the queue counter, a callback firing or the state of one record. Synchronize both views from one state. Keep the cause and its effect visible together, including on small screens. Use motion only to explain direction or order. Make the still view sufficient.
+
+At a consequential change, show what stays fixed and what changes. Where useful, let the reader predict the result of changing just one condition in a new example, then reveal aligned pictures and explain why their choice does or does not work. Allow retry without losing context. A comparison or a single annotated image can be enough for a simple question. Omit quizzes that only test labels or repeat an answer verbatim.
+
 ## Choose the visual by the question
 
 - Where does everything fit? Draw a zoomable map of responsibilities and interfaces. Group by purpose, with files one level deeper. Show what's outside the system.
@@ -60,8 +66,8 @@ When a process changes an object, consider a short illustrated sequence. Keep th
 
 For each view, write down the specific question it resolves. Drop views that only repeat the prose. Keep labels, shapes, state colors and selection styling consistent. Keep topology distinct from one execution. Do not imply that an operator action automatically follows an event. Compare outcomes side by side when the same observable signal can mask different results.
 
-Give evidence on demand at the relevant visual element. For authorized code walkthroughs, open a readable excerpt in place with line numbers, the decisive line emphasized and a full-file link pinned to the revision when available. Extract from the source directly. Keep excerpts minimal and indicate when the result contains private material. If embedding is inappropriate use a local source picker or permission-checked link. Cite relative paths, symbols and line ranges or the equivalent primary source. Separate observations, source-derived predictions and unknowns. Keep assumptions visible. Escape embedded source as text. Use simulated inputs only, with no live actions.
+Give evidence on demand at the relevant visual element. For authorized code walkthroughs, open a readable excerpt in place with line numbers, the decisive line emphasized and a full-file link pinned to the revision when available. Extract from the source directly. For Git excerpts count LF boundaries, strip CR only in CRLF pairs and verify the exact numbered slice against the named Git object. Keep excerpts minimal and indicate when the result contains private material. If embedding is inappropriate use a local source picker or permission-checked link. Cite relative paths, symbols and line ranges or the equivalent primary source. Separate observations, source-derived predictions and unknowns. Keep assumptions visible. Escape embedded source as text. Use simulated inputs only, with no live actions.
 
-Invite a prediction at a consequential fork, then reveal why. Close with the most useful next question or a way to verify understanding. In conversation, let the learner choose depth and retain their current example across follow-ups.
+Close with the most useful next question or a way to verify understanding. In conversation, let the learner choose depth and retain their current example across follow-ups.
 
 Check references against the original. Test alternate scenarios, navigation, text fit and narrow layouts for interactive outputs. If browser rendering is unavailable, check script syntax, exercise transitions with isolated model tests, verify rendered SVG independently when possible, and clearly distinguish those checks from browser verification. Report what remains unverified. When refreshing a lesson, recheck changed edges before retaining conclusions.
