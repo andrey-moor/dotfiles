@@ -236,9 +236,10 @@ These hold tokens that no file in this repo can supply.
 | Codex | `codex login`, with the ChatGPT plan. The ChatGPT app shares that login. Other providers: "Local models and the LLM gateway" in `hosts/behemoth/README.md`. |
 | Google Cloud, Azure | `gcloud auth login`, `az login` |
 
-App accounts and licences (Raycast, Obsidian, Craft, Fantastical, Granola,
+App accounts and licences (Raycast, CleanShot, Obsidian, Craft, Fantastical, Granola,
 Things, Parallels, Little Snitch, Mullvad, ChatGPT) are signed in
-inside each app.
+inside each app. CleanShot also asks for Screen Recording permission at its
+first capture.
 
 ## Firefox
 

@@ -259,6 +259,7 @@ in
       "gcloud-cli" # renamed upstream from google-cloud-sdk
       "vercel"
       # Utilities
+      "cleanshot" # CleanShot X, screen capture
       "etcher" # renamed upstream from balenaetcher
       "tigervnc" # renamed upstream from tigervnc-viewer
     ];
