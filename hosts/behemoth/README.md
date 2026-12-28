@@ -26,6 +26,10 @@ to rocinante) and the native Linux builder.
   it is on.
 - **LM Studio:** open it once before the first login that should start its
   server, see "Local models and the LLM gateway" below.
+- **Splashtop Business:** a cask only this Mac has, declared in
+  `hosts/behemoth/default.nix`. Sign in inside the app. It asks for
+  Accessibility and Screen Recording at the first session. The Streamer, which
+  lets others connect in, is not installed.
 
 ## Lending the YubiKey to rocinante
 

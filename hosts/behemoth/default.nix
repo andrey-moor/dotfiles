@@ -61,6 +61,11 @@
     excludeContentsExcept."k37-scratch" = [ "console" ];
   };
 
+  # Splashtop Business, to connect out to remote computers. Only this Mac
+  # needs it, so it is not in workstation.nix. The Streamer, which lets
+  # others connect in, is left out on purpose.
+  homebrew.casks = [ "splashtop-business" ];
+
   # The work Claude account (Dandy) runs as `claude-work` with its own config
   # folder. Bare `claude` and Claude Desktop stay on the personal ~/.claude.
   # home/dev/claude.nix has the details, docs/new-mac.md the first run.

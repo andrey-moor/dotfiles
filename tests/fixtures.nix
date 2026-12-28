@@ -6,7 +6,7 @@
 # fixture that does not evaluate fails here. Then:
 #   * the server has no casks, and no openvpn or YubiKey tools at home
 #   * the workstation has behemoth's casks, minus the ones behemoth's host
-#     roles add (containers.nix, yubikey-share.nix)
+#     roles (containers.nix, yubikey-share.nix) and its host file add
 #   * the VM test Mac runs as admin and has the workstation's casks minus
 #     at least one, and none that the workstation lacks
 {
@@ -27,12 +27,15 @@ let
     in
     map lib.getName config.home-manager.users.${config.system.primaryUser}.home.packages;
 
-  # The casks a host role module declares in behemoth, read from where each
-  # definition comes from.
-  roleFiles = map (file: "${root}/modules/darwin/${file}") [
-    "containers.nix"
-    "yubikey-share.nix"
-  ];
+  # The casks a host role module or behemoth's own host file declares, read
+  # from where each definition comes from.
+  roleFiles =
+    map (file: "${root}/modules/darwin/${file}") [
+      "containers.nix"
+      "yubikey-share.nix"
+    ]
+    # flake.nix imports the host as a directory, so that is the recorded file.
+    ++ [ "${root}/hosts/behemoth" ];
   roleDefinitions = behemoth.options.homebrew.casks.definitionsWithLocations;
   roleCasks = lib.concatMap (
     def: lib.optionals (lib.elem def.file roleFiles) def.value
