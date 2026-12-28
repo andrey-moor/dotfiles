@@ -61,10 +61,14 @@
     excludeContentsExcept."k37-scratch" = [ "console" ];
   };
 
-  # Splashtop Business, to connect out to remote computers. Only this Mac
-  # needs it, so it is not in workstation.nix. The Streamer, which lets
-  # others connect in, is left out on purpose.
-  homebrew.casks = [ "splashtop-business" ];
+  # Apps only this Mac needs, so they are not in workstation.nix.
+  # Splashtop Business connects out to remote computers. The Streamer, which
+  # lets others connect in, is left out on purpose. OpenVPN Connect is the
+  # app for VPN profiles. The openvpn command from Nix stays on every host.
+  homebrew.casks = [
+    "splashtop-business"
+    "openvpn-connect"
+  ];
 
   # The work Claude account (Dandy) runs as `claude-work` with its own config
   # folder. Bare `claude` and Claude Desktop stay on the personal ~/.claude.
