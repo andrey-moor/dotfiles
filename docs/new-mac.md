@@ -241,6 +241,54 @@ Things, Parallels, Little Snitch, Mullvad, ChatGPT) are signed in
 inside each app. CleanShot also asks for Screen Recording permission at its
 first capture.
 
+## Claude work account
+
+On behemoth, start a work terminal session with `claude-work`. Use `claude`
+or `claude -p` for personal projects. You can run both at once. Changing
+directories does not switch accounts.
+
+The work launcher sets `CLAUDE_CONFIG_DIR` to `~/.claude-work` and keeps
+Anthropic profiles under `~/.claude-work/anthropic`. It ignores inherited
+login and provider overrides and prints their names to stderr. Only the
+work process and its children get these changes.
+
+The work folder has its own Keychain entry, history, memory, permissions
+and plugins. Nix gives it the shared skills, the `commit` command, CLAUDE.md
+and a yellow WORK indicator. It leaves out the personal `kb` tools and the
+`hm` plugin that provides Kagi, Obsidian and fetch. Both accounts still
+have the same macOS file permissions.
+
+### First use after the owner runs `just switch`
+
+1. From a fresh terminal, run `claude-work auth login`. Choose your work
+   Claude subscription. Check the account in the browser before approving.
+2. Compare `claude-work auth status` with `claude auth status`. The first
+   should show your work account and the second your personal account.
+3. Start `claude-work`. Check the WORK indicator and use `/status` to verify
+   the login method. The indicator identifies the configuration folder.
+   It cannot tell which account you selected in the browser.
+4. Set any work-specific model, permissions and hooks in the work profile.
+   For missing plugins, use `claude-work plugin install <name>@<marketplace>`
+   with the entries in `enabledPlugins` in `home/dev/claude.nix`.
+5. `just test-claude-work` checks the launcher against dummy credentials and
+   a temporary Anthropic profile.
+
+### Desktop and session restore
+
+Keep Claude Desktop signed into the personal account. Its local Code tab
+can use settings and tools from `~/.claude`. To keep work chat open too,
+visit claude.ai in a work Safari profile and choose **File > Add to Dock**.
+Name the web app **Claude Work**. Open it and verify the work sign-in.
+The web app has its own cookies and offers the web features of Claude.
+
+tmux-resurrect can replay the saved `claude-work` command. If a Rex preset
+or IDE saves only the underlying binary path, configure it to launch
+`claude-work` explicitly. Check the account before resuming work.
+
+Hand-installed skills such as `rex`, `redline` and `dandy-readers` stay in
+the personal profile. Review a skill before adding it to the shared
+`agents/skills` directory or linking it into the work profile.
+
 ## Firefox
 
 `home/apps/firefox.nix` sets Firefox by enterprise policy. home-manager imports

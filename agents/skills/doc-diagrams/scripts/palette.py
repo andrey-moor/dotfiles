@@ -5,12 +5,15 @@ its "### Semantic roles" table. Colors are mapped role by role from the shipped 
 """
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
 HOME = Path.home()
 SKILL_PROFILES = Path(__file__).resolve().parent.parent / "profiles"
-CLAUDE_CACHE = HOME / ".claude/plugins/cache/diagram-design/diagram-design"
+# CLAUDE_CONFIG_DIR is set for a second account, such as claude-work.
+CLAUDE_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR") or HOME / ".claude")
+CLAUDE_CACHE = CLAUDE_DIR / "plugins/cache/diagram-design/diagram-design"
 COPILOT_PLUGIN = HOME / ".copilot/installed-plugins/_direct/cathrynlavery--diagram-design"
 PROFILES = HOME / ".diagram-design/profiles"
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")

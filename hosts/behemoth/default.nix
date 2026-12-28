@@ -61,6 +61,11 @@
     excludeContentsExcept."k37-scratch" = [ "console" ];
   };
 
+  # The work Claude account (Dandy) runs as `claude-work` with its own config
+  # folder. Bare `claude` and Claude Desktop stay on the personal ~/.claude.
+  # home/dev/claude.nix has the details, docs/new-mac.md the first run.
+  home-manager.users.${user}.modules.dev.claude.workConfigDir = ".claude-work";
+
   networking.hostName = "behemoth";
   networking.computerName = "Behemoth";
 }

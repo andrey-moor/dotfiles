@@ -60,6 +60,11 @@ lint:
 check:
     nix flake check
 
+# claude-work ignores inherited API keys, tokens and provider switches (dummy values, no login)
+[group('nix')]
+test-claude-work:
+    scripts/test-claude-work
+
 # Pure theme-library checks (no build)
 [group('nix')]
 test-theme:

@@ -263,6 +263,9 @@
           );
           firefox = pkgs.writeText "firefox-test" (import ./tests/firefox.nix { inherit lib self fixtures; });
           chrome = pkgs.writeText "chrome-test" (import ./tests/chrome.nix { inherit lib self fixtures; });
+          claude-work = pkgs.writeText "claude-work-test" (
+            import ./tests/claude-work.nix { inherit lib self fixtures; }
+          );
         }
         // lib.optionalAttrs (system == "x86_64-linux") {
           rocinante-desktop = pkgs.testers.runNixOSTest (

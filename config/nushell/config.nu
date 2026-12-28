@@ -41,6 +41,7 @@ def nix-update [] { cd $env.DOTFILES; just update; just switch }
 alias vim = nvim
 alias v = nvim
 alias cc = claude
+alias ccw = claude-work  # work Claude account, behemoth only (home/dev/claude.nix)
 alias oc = opencode
 
 

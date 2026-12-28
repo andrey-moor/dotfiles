@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Runtime regression test for claude-work (home/dev/claude.nix). Read-only for
+# the real accounts: it copies the built claude-work script, points the copy
+# at a temporary config folder and runs `auth status` with dummy credentials
+# in the environment. No real key, no login, no network.
+#
+# It fails when:
+#   * a control run of the bare binary with a dummy ANTHROPIC_API_KEY does
+#     not count as logged in (then this test proves nothing)
+#   * claude-work counts as logged in with any dummy credential or provider
+#     override inherited from the environment
+#   * claude-work does not say which variable it ignored
+#   * claude-work uses a dummy ~/.config/anthropic profile under a temporary
+#     HOME that the bare binary counts as logged in
+#
+# Usage: scripts/test-claude-work [path to claude-work], default: the one built
+# for this host's home-manager generation.
+set -euo pipefail
+
+host="${HOST_NAME:-$(uname -n | cut -d. -f1)}"
+cd "$(dirname "$0")/.."
+
+wrapper="${1:-}"
+if [ -z "$wrapper" ]; then
+  user="$(id -un)"
+  gen="$(nix build --no-link --print-out-paths \
+    ".#darwinConfigurations.${host}.config.home-manager.users.${user}.home.activationPackage")"
+  wrapper="$gen/home-path/bin/claude-work"
+fi
+[ -x "$wrapper" ] || { echo "test-claude-work: $wrapper is missing" >&2; exit 2; }
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/work" "$tmp/control"
+sed "s#^export CLAUDE_CONFIG_DIR=.*#export CLAUDE_CONFIG_DIR=$tmp/work#" "$wrapper" >"$tmp/claude-work"
+chmod +x "$tmp/claude-work"
+grep -q "^export CLAUDE_CONFIG_DIR=$tmp/work\$" "$tmp/claude-work" || {
+  echo "test-claude-work: could not redirect the config folder" >&2
+  exit 2
+}
+real="$(grep -o '/nix/store/[^ ]*/bin/claude' "$wrapper" | head -1)"
+
+logged_in() { jq -r '.loggedIn' 2>/dev/null || echo "unreadable"; }
+
+fail=0
+control="$({ env ANTHROPIC_API_KEY=sk-ant-dummy CLAUDE_CONFIG_DIR="$tmp/control" "$real" auth status --json 2>/dev/null || true; } | logged_in)"
+if [ "$control" != "true" ]; then
+  echo "FAIL control: the bare binary ignores a dummy ANTHROPIC_API_KEY (loggedIn=$control), the test proves nothing"
+  fail=1
+fi
+
+for override in \
+  "ANTHROPIC_API_KEY=sk-ant-dummy" \
+  "ANTHROPIC_AUTH_TOKEN=dummy" \
+  "CLAUDE_CODE_OAUTH_TOKEN=dummy" \
+  "ANTHROPIC_BASE_URL=http://127.0.0.1:9" \
+  "CLAUDE_CODE_USE_BEDROCK=1" \
+  "CLAUDE_CODE_USE_VERTEX=1" \
+  "CLAUDE_CODE_USE_FOUNDRY=1"; do
+  name="${override%%=*}"
+  state="$({ env "$override" CLAUDE_CONFIG_DIR=/nonexistent "$tmp/claude-work" auth status --json 2>"$tmp/err" || true; } | logged_in)"
+  if [ "$state" != "false" ]; then
+    echo "FAIL $name: claude-work reports loggedIn=$state"
+    fail=1
+  elif ! grep -q "ignoring $name" "$tmp/err"; then
+    echo "FAIL $name: claude-work did not say it ignored it"
+    fail=1
+  else
+    echo "ok   $name is ignored"
+  fi
+done
+
+# A dummy Anthropic profile under a temporary HOME. It outranks /login for
+# the bare binary, so the control must count it as logged in and claude-work
+# must not.
+mkdir -p "$tmp/home/.config/anthropic/configs" "$tmp/control2"
+printf '%s\n' '{"version":1,"authentication":{"type":"oidc_federation","federation_rule_id":"dummy"},"organization_id":"dummy"}' \
+  >"$tmp/home/.config/anthropic/configs/default.json"
+control="$({ env HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config" CLAUDE_CONFIG_DIR="$tmp/control2" "$real" auth status --json 2>/dev/null || true; } | logged_in)"
+state="$({ env HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config" "$tmp/claude-work" auth status --json 2>/dev/null || true; } | logged_in)"
+if [ "$control" != "true" ]; then
+  echo "FAIL profile control: the bare binary ignores a dummy ~/.config/anthropic profile (loggedIn=$control)"
+  fail=1
+elif [ "$state" != "false" ]; then
+  echo "FAIL profile: claude-work uses a ~/.config/anthropic profile (loggedIn=$state)"
+  fail=1
+else
+  echo "ok   a ~/.config/anthropic profile is ignored"
+fi
+
+exit "$fail"
