@@ -11,6 +11,15 @@
 # replace ~/.claude/settings.json with a READ-ONLY store symlink (write
 # condition in the HM module: settings != {} || marketplaces != {} ||
 # disabledMcpServerNames != []).
+#
+# Work account: when `modules.dev.claude.workConfigDir` is set, a
+# `claude-work` command runs the same Claude Code with CLAUDE_CONFIG_DIR set
+# to that folder. Its login (a separate Keychain entry), history, memory,
+# permissions and plugins stay apart from ~/.claude. Bare `claude`, headless
+# `claude -p` and Claude Desktop keep using ~/.claude unchanged. The folder
+# gets the shared skills, commands, CLAUDE.md and the declared settings, but
+# not the `hm` plugin (Kagi, Obsidian, fetch MCP servers) and not the
+# skills and commands that read the personal Obsidian vault.
 
 {
   lib,
@@ -86,8 +95,81 @@ let
     builtins.toJSON declaredSettings
   );
 
+  # Skills and commands that read the personal Obsidian vault.
+  personalOnly = [ "kb" ];
+  workSkillNames = filter (name: !(elem name personalOnly)) skillNames;
+  workCommandNames = filter (name: !(elem name personalOnly)) commandNames;
+
+  workDirAbs = "${config.home.homeDirectory}/${cfg.workConfigDir}";
+
+  # A status line on every work session, so the account is visible.
+  workStatusLine = pkgs.writeShellScript "claude-work-statusline" ''
+    model="$(${pkgs.jq}/bin/jq -r '.model.display_name // empty' 2>/dev/null || true)"
+    printf '\033[30;43m WORK \033[0m %s' "$model"
+  '';
+
+  # The work folder gets the same declared subset plus the status line.
+  workDeclaredSettingsFile = pkgs.writeText "claude-work-declared-settings.json" (
+    builtins.toJSON (
+      declaredSettings
+      // {
+        statusLine = {
+          type = "command";
+          command = "${workStatusLine}";
+          padding = 0;
+        };
+      }
+    )
+  );
+
+  # Inherited credentials, endpoints and providers that would win over the
+  # work login. A personal ANTHROPIC_API_KEY would otherwise make a work
+  # session bill the personal key. claude-work removes them and says so.
+  # Anthropic profiles (~/.config/anthropic, such as a Console or federation
+  # sign-in) also outrank /login, so ANTHROPIC_CONFIG_DIR moves into the work
+  # folder.
+  workStrippedEnv = [
+    "ANTHROPIC_API_KEY"
+    "ANTHROPIC_AUTH_TOKEN"
+    "CLAUDE_CODE_OAUTH_TOKEN"
+    "ANTHROPIC_BASE_URL"
+    "ANTHROPIC_CUSTOM_HEADERS"
+    "CLAUDE_CODE_USE_BEDROCK"
+    "CLAUDE_CODE_USE_VERTEX"
+    "CLAUDE_CODE_USE_FOUNDRY"
+    "ANTHROPIC_BEDROCK_BASE_URL"
+    "ANTHROPIC_VERTEX_BASE_URL"
+    "ANTHROPIC_VERTEX_PROJECT_ID"
+    "ANTHROPIC_FOUNDRY_API_KEY"
+    "ANTHROPIC_FOUNDRY_BASE_URL"
+    "ANTHROPIC_FOUNDRY_RESOURCE"
+    "AWS_BEARER_TOKEN_BEDROCK"
+    "ANTHROPIC_PROFILE"
+    "ANTHROPIC_FEDERATION_RULE_ID"
+    "ANTHROPIC_ORGANIZATION_ID"
+    "ANTHROPIC_IDENTITY_TOKEN_FILE"
+    "ANTHROPIC_CONFIG_DIR"
+  ];
+
+  # The unwrapped package: finalPackage may add --plugin-dir for the `hm`
+  # plugin, which must not reach work sessions. `exec -a` sets argv[0], so
+  # ps and tmux-resurrect see `claude-work` and a restored pane runs this
+  # command again instead of falling back to the personal `claude`.
+  # CLAUDE_CONFIG_DIR is set even when the caller already set it.
+  claudeWork = pkgs.writeShellScriptBin "claude-work" ''
+    for name in ${concatStringsSep " " workStrippedEnv}; do
+      if [ -n "''${!name+x}" ]; then
+        printf 'claude-work: ignoring %s from the environment\n' "$name" >&2
+        unset "$name"
+      fi
+    done
+    export CLAUDE_CONFIG_DIR=${escapeShellArg workDirAbs}
+    export ANTHROPIC_CONFIG_DIR="$CLAUDE_CONFIG_DIR/anthropic"
+    exec -a claude-work ${config.programs.claude-code.package}/bin/claude "$@"
+  '';
+
   # Merge semantics (ports the retired chezmoi modify_settings.json):
-  #   - alwaysThinkingEnabled, effortLevel: overwrite
+  #   - alwaysThinkingEnabled, effortLevel, statusLine (work only): overwrite
   #   - env: key-level additive (existing keys kept, declared keys enforced)
   #   - enabledPlugins, extraKnownMarketplaces: authoritative replace
   #   - all other keys: preserved verbatim
@@ -105,13 +187,7 @@ let
 
     ${pkgs.jq}/bin/jq --slurpfile declared "$declared" '
       $declared[0] as $decl
-      | . + {
-          alwaysThinkingEnabled: $decl.alwaysThinkingEnabled,
-          effortLevel: $decl.effortLevel,
-          env: ((.env // {}) + $decl.env),
-          enabledPlugins: $decl.enabledPlugins,
-          extraKnownMarketplaces: $decl.extraKnownMarketplaces
-        }
+      | . + $decl + { env: ((.env // {}) + $decl.env) }
     ' "$settings" > "$tmp"
 
     mv "$tmp" "$settings"
@@ -123,6 +199,12 @@ in
       type = types.nullOr types.str;
       default = null;
       description = "Path to an Obsidian vault; when set, adds the obsidian MCP server.";
+    };
+    workConfigDir = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = ".claude-work";
+      description = "Folder under the home directory for the work account; when set, adds the `claude-work` command.";
     };
   };
 
@@ -191,12 +273,30 @@ in
       ++ map (name: {
         ".claude/commands/${name}".source = mkAgentsLink "commands/${name}";
       }) commandNames
+      ++ optionals (cfg.workConfigDir != null) (
+        [ { "${cfg.workConfigDir}/CLAUDE.md".text = config.programs.claude-code.context; } ]
+        ++ map (name: {
+          "${cfg.workConfigDir}/skills/${name}".source = mkAgentsLink "skills/${name}";
+        }) workSkillNames
+        ++ map (name: {
+          "${cfg.workConfigDir}/commands/${name}".source = mkAgentsLink "commands/${name}";
+        }) workCommandNames
+      )
     );
 
-    home.activation.claudeSettingsMerge = hm.dag.entryAfter [ "writeBoundary" ] ''
-      run ${settingsMergeScript} \
-        ${escapeShellArg "${config.home.homeDirectory}/.claude/settings.json"} \
-        ${declaredSettingsFile}
-    '';
+    home.packages = optional (cfg.workConfigDir != null) claudeWork;
+
+    home.activation.claudeSettingsMerge = hm.dag.entryAfter [ "writeBoundary" ] (
+      ''
+        run ${settingsMergeScript} \
+          ${escapeShellArg "${config.home.homeDirectory}/.claude/settings.json"} \
+          ${declaredSettingsFile}
+      ''
+      + optionalString (cfg.workConfigDir != null) ''
+        run ${settingsMergeScript} \
+          ${escapeShellArg "${workDirAbs}/settings.json"} \
+          ${workDeclaredSettingsFile}
+      ''
+    );
   };
 }

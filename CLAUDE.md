@@ -14,6 +14,7 @@ just update          # Update flake inputs (nixpkgs, etc.)
 just fmt             # Format nix files (nixfmt over `git ls-files '*.nix'`)
 just lint            # Same gate as CI: nixfmt --check + statix + deadnix + shellcheck + actionlint
 just check           # nix flake check, eval tests included
+just test-claude-work  # claude-work ignores inherited credentials (dummy values, no login)
 ```
 
 `dot <recipe>` runs the same recipes from any directory (`dot vnc`, `dot switch`, `dot doctor`). It is a wrapper around `just` that `home/default.nix` puts on the PATH of every host.
@@ -112,7 +113,7 @@ These 7 modules keep options, under their existing `modules.*` names. Hosts set 
 | `modules.nixos.desktop.theme` | `name`, `cursorSize` (the host's palette, handed to every home-manager user) |
 | `modules.desktop.theme` | `name`, `cursorSize`, read-only `data` (the home-manager side the role modules read), plus `modules.desktop.terminalDesktopEntry` |
 | `modules.shell.git` | `userName`, `userEmail` (no default, set once in `home/profiles/andreym.nix`, read by `git.nix` and `home/dev/jj.nix`) |
-| `modules.dev.claude` | `obsidianVault` (adds the obsidian MCP server when set) |
+| `modules.dev.claude` | `obsidianVault` (adds the obsidian MCP server when set), `workConfigDir` (adds `claude-work` with its own config folder when set) |
 | `modules.darwin.timeMachine` | `excludePaths`, `excludeContentsExcept`, `excludeNested` (Time Machine exclusions under the user's home. Every Mac leaves out `~/scratch` and every `.claude/worktrees` under `~/Documents`. behemoth adds two bytecode scratch folders until they move into `~/scratch`) |
 
 A value no host sets is a `let` binding in its module, not an option.
@@ -125,7 +126,7 @@ A value no host sets is a `let` binding in its module, not an option.
 
 ### Checks
 
-`checks.<system>` holds six eval tests. Each one throws while it is evaluated, so `nix flake check --no-build --all-systems` (the CI `flake-check` job) runs them without building anything:
+`checks.<system>` holds seven eval tests. Each one throws while it is evaluated, so `nix flake check --no-build --all-systems` (the CI `flake-check` job) runs them without building anything:
 
 - `theme` (`tests/theme.nix`) — the theme library. `just test-theme` prints its result.
 - `imports` (`tests/imports.nix`) — fails when a `.nix` file under `home/` or `modules/` is loaded by no host. It reads each configuration's module `graph`, and evaluates the home-manager user inside a nix-darwin or NixOS host again to read that graph too. The `fixtures` count as hosts, which is how `modules/darwin/server.nix` passes before a real server exists. On rocinante's re-image day it names the Arch-only home modules to delete.
@@ -133,6 +134,7 @@ A value no host sets is a `let` binding in its module, not an option.
 - `fixtures` (`tests/fixtures.nix`) — instantiates the system derivation of both fixture Macs without building it, then fails when the server fixture has casks or has openvpn or the YubiKey tools in its home packages, or when the workstation fixture's casks differ from behemoth's minus the ones behemoth's host roles (`containers.nix`, `yubikey-share.nix`) declare.
 - `firefox` (`tests/firefox.nix`) — reads the Firefox policies of behemoth and the workstation fixture. It fails when DNS over HTTPS is not off and locked, when telemetry or studies are not disabled, when an add-on other than uBlock Origin, 1Password and Kagi Privacy Pass is force-installed, when a `Preferences` key has a prefix Firefox refuses, or when home-manager would install a Firefox package, declare a profile or write under `~/Library/Application Support/Firefox` or `Mozilla`. It also fails when the server fixture has the Firefox domain.
 - `chrome` (`tests/chrome.nix`) — reads `/etc/dotfiles/chrome/policies.json` of behemoth and the workstation fixture. It fails when `DnsOverHttpsMode` is not `"off"`, when a policy that keeps data from Google changes, when a sensitive policy, `ExtensionInstallForcelist` or a `BrowserSignin` of 0 or 2 is set, when an extension other than uBlock Origin Lite, 1Password and Kagi Privacy Pass is force-installed or lacks the Chrome Web Store update URL, or when the JSON holds the user name. It also fails when the server fixture has a file under `/etc/dotfiles/chrome`.
+- `claude-work` (`tests/claude-work.nix`) — reads behemoth's home-manager config. It fails when the work folder is not `.claude-work`, when `claude-work` is missing, when `CLAUDE_CONFIG_DIR` is exported for every shell, when the work folder gets the `hm` plugin or `kb` or lacks CLAUDE.md or a shared skill or command, or when the `claude-work` script keeps an inherited credential or provider switch, leaves `ANTHROPIC_CONFIG_DIR` alone or does not set argv[0]. It also fails when the newmac fixture has a work folder. `just test-claude-work` (`scripts/test-claude-work`) is the runtime half: dummy credentials and a dummy Anthropic profile against a temporary config folder, with a control run of the bare binary.
 
 `checks.x86_64-linux` also holds two NixOS VM tests. They need x86_64 Linux with KVM, so `--no-build` only evaluates them and CI builds them in their own jobs:
 
@@ -155,6 +157,7 @@ Frequently-edited configs live in `config/{nvim,nushell,alacritty,rex}` and are 
 - **settings.json**: declared-subset merge at activation; everything else (model, permissions, autoMode, ...) is app-owned and never touched. Never set `programs.claude-code.settings`/`.marketplaces` (makes settings.json a read-only store symlink).
 - **Plugins/marketplaces**: declared in `home/dev/claude.nix` (`enabledPlugins`/`extraKnownMarketplaces`, authoritative). Add/remove = edit attrset + `just switch`; content updates via `claude plugin update`.
 - **MCP servers**: same module, via `programs.mcp` (surfaced as the `hm` plugin, tools `mcp__plugin_hm_<server>__*`).
+- **Work account**: `modules.dev.claude.workConfigDir` (behemoth: `.claude-work`) adds `claude-work`, the same unwrapped Claude Code with `CLAUDE_CONFIG_DIR` set to the work folder and `ANTHROPIC_CONFIG_DIR` to its `anthropic` subdirectory. It ignores inherited API keys, tokens, base URLs, provider switches and Anthropic profiles, and sets argv[0] to `claude-work` so tmux-resurrect restores it as work. The folder gets the shared skills and commands, CLAUDE.md and the declared settings plus a WORK status line, never the `hm` plugin or `kb`. `CLAUDE_CONFIG_DIR` is never exported for every shell, so bare `claude`, headless jobs and Desktop stay on `~/.claude`. `docs/new-mac.md` has the first run. `just test-claude-work` is the runtime check.
 
 ## Hosts
 
