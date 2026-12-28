@@ -30,6 +30,9 @@ to rocinante) and the native Linux builder.
   `hosts/behemoth/default.nix`. Sign in inside the app. It asks for
   Accessibility and Screen Recording at the first session. The Streamer, which
   lets others connect in, is not installed.
+- **OpenVPN Connect:** a cask only this Mac has, declared next to Splashtop.
+  Import the profile (`.ovpn` file or server URL) inside the app and approve
+  what macOS asks at the first connection.
 
 ## Lending the YubiKey to rocinante
 
