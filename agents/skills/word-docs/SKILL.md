@@ -80,7 +80,7 @@ The script prints the fonts embedded in the PDF and fails when any other font ap
 - Do not skip heading levels. `#` then `##`, not `#` then `###`.
 - Diagrams are PNG at 3x. Screenshots get `"scale=1"` or `"scale=2"` in the title, or `--image-scale` sets a different default for the whole document.
 - Numbers that readers compare go in a table, not a paragraph.
-- Length follows the outline in `references/outlines.md`. A document longer than about five pages gets a terms table, per plain-prose rule 7.
+- Length follows the outline in `references/outlines.md`. A document longer than about five pages gets a terms table.
 - To edit an existing .docx, use the document-skills:docx skill. This skill builds new files.
 
 ## Verification before delivering
