@@ -33,9 +33,9 @@ The rules cover the sentences you write. Keep text you copy exactly as its sourc
 
 Every sentence and paragraph you write has this shape:
 
-1. **One idea per sentence, and sentences of mixed length.** Average under 20 words. A sentence over 30 words needs a reason, such as one chain of reasoning that would break if split. Join two short sentences that state one thought.
+1. **One idea per sentence, and sentences of mixed length.** Average under 20 words. A sentence over 30 words needs a reason, such as one chain of reasoning that would break if split. Join two short sentences that state one thought. Keep a cause, a concession and its effect in one sentence with "because," "although," "so," or "which."
 2. **A named subject and an active verb.** "The job fails twice a month," not "failures are experienced." Once the subject is named, a pronoun may carry it through the next sentences. Name the subject again when two things could be meant.
-3. **Literal words.** If a phrase stands for something, write the something. If you cannot say what a metaphor stands for, delete it.
+3. **Literal words.** If a phrase stands for something, write the something. If you cannot say what a metaphor stands for, delete it. Terms of the trade are literal to their readers, so keep them: backpressure, blast radius, fan-out, hot path, tail latency.
 4. **Specific over evaluative.** Replace "significant," "robust," "seamless," "structural" with the number, the mechanism, or the consequence.
 5. **Paragraphs of two to four sentences,** one topic each. Break at every change of subject.
 6. **Numbers and comparisons of three or more items go in a table,** not a sentence.
@@ -91,7 +91,7 @@ Facts about a person, team, product, or organization come only from the source m
 
 After drafting, make one pass and fix everything you find:
 
-- Run `python3 scripts/lint-prose.py <file>` on a Markdown or text file. The path is relative to this skill's directory. The script flags dashes, semicolons, parentheses, sentences over 30 words and an average over 20 words. It also flags three sentences in a row with the same opening words, and more contrast frames than the budget allows. The script skips code, quotations, bold UI labels, front matter, and link targets. Fix every finding.
+- Run `python3 scripts/lint-prose.py <file>` on a Markdown or text file. The path is relative to this skill's directory. The script flags dashes, semicolons, parentheses, sentences over 30 words and an average over 20 words. It also flags three sentences in a row with the same opening words, and more contrast frames than the budget allows. The script skips code, quotations, bold UI labels, front matter, and link targets. Fix every dash and semicolon finding. A finding about length, openers or contrast frames is a request to reread the passage. Change the passage unless the sentence is already the clearest way to say the thing.
 - For text the script cannot read, such as a slide or a UI string, find every sentence over 30 words and check that its length is needed.
 - Read the whole text once, start to end, for rhythm. Look for a run of short sentences with the same subject, and join or vary them.
 - Scan for metaphors and figurative verbs. Replace each with the literal statement.
