@@ -11,6 +11,13 @@ Say what you mean. When a literal phrase is available, use it.
 
 Mannered prose puts metaphor and flourish where a direct statement belongs. The mannered writer turns "a parameter worth varying" into "a dial worth turning." The same writer turns "this point still matters" into "this point earns its keep." Such phrases exist to display the writer, not to convey the idea, and readers can tell. Mannered prose irritates because it makes the reader work harder so the writer can perform. Mannered prose is also imprecise, because a metaphor drags in connotations the writer did not choose. The fix is to say what you mean.
 
+Clipped prose is the opposite fault, and a writer who follows rules sentence by sentence produces it. Every sentence is short, every sentence names its subject again, and no sentence leans on the one before. Compare:
+
+- Clipped: "The draft names no owner. The draft gives no date. The draft lists two options. The draft does not choose one."
+- Natural: "The draft names no owner and gives no date. It lists two options but does not choose between them."
+
+The second version is shorter and reads the way a person explains something to a colleague. Readers who use language models every day recognise both faults at once, and they trust the author less when they see either. The rules below exist to serve a reader. When a rule and a natural, clear sentence disagree, keep the sentence.
+
 The rules are about words, not files. The rules apply to every container that holds text a person reads, from a Word document to a table cell or a commit message. Load this skill for the words even when another skill owns the layout or the code.
 
 The rules cover the sentences you write. Keep text you copy exactly as its source has it:
@@ -20,14 +27,14 @@ The rules cover the sentences you write. Keep text you copy exactly as its sourc
 - quotations and titles
 - formats a system requires, such as a fixed line layout in an index file
 
-**Violating the letter of these rules is violating their spirit.** "Polished," "persuasive," and "for leadership" are not exemptions. Those are the situations where plain prose matters most.
+"Polished," "persuasive," and "for leadership" are not exemptions. Those are the situations where plain prose matters most.
 
 ## The recipe
 
 Every sentence and paragraph you write has this shape:
 
-1. **One idea per sentence.** Average under 20 words. No sentence over 30. Split at the second verb.
-2. **A named subject and an active verb.** "The job fails twice a month," not "failures are experienced."
+1. **One idea per sentence, and sentences of mixed length.** Average under 20 words. A sentence over 30 words needs a reason, such as one chain of reasoning that would break if split. Join two short sentences that state one thought.
+2. **A named subject and an active verb.** "The job fails twice a month," not "failures are experienced." Once the subject is named, a pronoun may carry it through the next sentences. Name the subject again when two things could be meant.
 3. **Literal words.** If a phrase stands for something, write the something. If you cannot say what a metaphor stands for, delete it.
 4. **Specific over evaluative.** Replace "significant," "robust," "seamless," "structural" with the number, the mechanism, or the consequence.
 5. **Paragraphs of two to four sentences,** one topic each. Break at every change of subject.
@@ -84,8 +91,9 @@ Facts about a person, team, product, or organization come only from the source m
 
 After drafting, make one pass and fix everything you find:
 
-- Run `python3 scripts/lint-prose.py <file>` on a Markdown or text file. The path is relative to this skill's directory. The script flags dashes, semicolons, parentheses, sentences over 25 words, an average over 20 words, and sentences that open with "It" or "They." The script skips code, quotations, bold UI labels, front matter, and link targets. Fix every finding.
-- For text the script cannot read, such as a slide or a UI string, find every sentence over 25 words and split it.
+- Run `python3 scripts/lint-prose.py <file>` on a Markdown or text file. The path is relative to this skill's directory. The script flags dashes, semicolons, parentheses, sentences over 30 words and an average over 20 words. It also flags three sentences in a row with the same opening words, and more contrast frames than the budget allows. The script skips code, quotations, bold UI labels, front matter, and link targets. Fix every finding.
+- For text the script cannot read, such as a slide or a UI string, find every sentence over 30 words and check that its length is needed.
+- Read the whole text once, start to end, for rhythm. Look for a run of short sentences with the same subject, and join or vary them.
 - Scan for metaphors and figurative verbs. Replace each with the literal statement.
 - Delete the first sentence of each section if it only announces the section.
 - Check that each paragraph has one topic.
@@ -104,19 +112,20 @@ After drafting, make one pass and fix everything you find:
 | "I'll clean it up after" | The cleanup is this skill. Do it now. |
 | "A specific number reads better than 'unknown'" | A made-up number is a lie the reader will act on. Write unknown and who decides. |
 | "The team knows that acronym" | The reader may be on another team, or new. Define it once. |
-| "The pronoun is clear from context" | Its referent sits in another sentence, where a wrong fact can hide. Name the thing again. |
 
 ## Red flags
 
 Stop and rewrite when you notice:
 
 - A noun that is not the thing itself, such as liability, shadow, dial, landscape, or journey.
-- A sentence that joins two clauses with a comma, or lists five or more items inline.
+- A sentence that lists five or more items inline.
+- Three sentences in a row that open with the same words.
 - A dash.
-- "threefold," "twofold," "not X but Y," a rhetorical question.
+- "threefold," "twofold," a rhetorical question.
+- A second contrast frame on one page: "not X but Y," "rather than," "instead of," "not just." One is fine where the reader really holds the wrong idea. Models reach for the frame by habit, so state the point directly the other times.
 - A bracketed placeholder, or a precise figure you did not get from a source.
 - The word "robust," "seamless," "significant," or "leverage."
-- A sentence that opens with "It" or "They," or any pronoun whose referent is in another sentence. In a message to another person, name the thing every time.
+- A pronoun that could point to two things.
 - An acronym, an internal system name, or a PR number with no word on what it is or does.
 
 ## About ASD-STE100
