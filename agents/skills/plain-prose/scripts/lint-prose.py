@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Flag the plain-prose rules that a script can check: dashes, semicolons, parentheses, sentences over
+"""Flag the plain-prose rules that a script can check: dashes, semicolons, sentences over
 the word limit, a high average sentence length, and sentences that open with "It" or "They".
 
 Usage: lint-prose.py FILE... [--max-words 30] [--max-average 20]
@@ -30,7 +30,6 @@ ENTITY = re.compile(r"&(?:#\d+|#x[0-9a-fA-F]+|[A-Za-z]+);")
 QUOTED = re.compile(r"\"[^\"\n]*\"|“[^”\n]*”")
 BOLD = re.compile(r"\*\*[^*\n]+\*\*|__[^_\n]+__")
 DASH = re.compile(r"[—–]|(?<=\w) -{1,2} (?=\w)")
-PAREN = re.compile(r"[()]")
 ABBREVIATIONS = ("e.g.", "i.e.", "etc.", "vs.", "cf.", "approx.", "Dr.", "Mr.", "Ms.", "Mrs.", "No.", "Fig.", "U.S.")
 SENTENCE_END = re.compile(r"(?<=[.!?])[\"”')\]*_]*\s+(?=[\"“(\[*_]*[A-Z0-9])")
 # Frames that set up a contrast. Each is fine once. A document full of them reads as machine-written.
@@ -84,7 +83,7 @@ def strip_comments(lines: list[str]) -> list[str]:
 
 
 def prose_lines(text: str) -> list[str]:
-    """The file's lines with front matter and fenced code blanked out; line numbers are kept."""
+    """The file's lines with front matter, fenced code and block quotes blanked out; line numbers are kept."""
     lines = text.split("\n")
     if lines and lines[0].strip() == "---":
         for end in range(1, len(lines)):
@@ -94,7 +93,10 @@ def prose_lines(text: str) -> list[str]:
     fence = None
     for index, line in enumerate(lines):
         match = FENCE_OPEN.match(line)
-        if fence is None and match:
+        if fence is None and line.lstrip().startswith(">"):
+            # A block quote is copied text, which keeps its source's wording.
+            lines[index] = ""
+        elif fence is None and match:
             fence = match.group(1)
             lines[index] = ""
         elif fence is not None:
@@ -213,8 +215,7 @@ def lint_unit(unit: Unit, max_words: int) -> tuple[list[tuple[int, str]], list[i
     text = visible(unit.text)
     unquoted = blank(BOLD, blank(QUOTED, text))
     for rule, pattern, detail in (("dash", DASH, "use a period or a comma"),
-                                  ("semicolon", re.compile(";"), "split into two sentences or use a comma"),
-                                  ("parenthesis", PAREN, "make the aside its own sentence or cut it")):
+                                  ("semicolon", re.compile(";"), "split into two sentences or use a comma")):
         reported = set()
         for match in pattern.finditer(unquoted):
             line = unit.line_at(match.start())

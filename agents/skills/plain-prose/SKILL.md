@@ -18,6 +18,8 @@ Clipped prose is the opposite fault, and a writer who follows rules sentence by 
 
 The second version is shorter and reads the way a person explains something to a colleague. Readers who use language models every day recognise both faults at once, and they trust the author less when they see either. The rules below exist to serve a reader. When a rule and a natural, clear sentence disagree, keep the sentence.
 
+For a design document, a spec or any long technical argument, read [how people write design prose](references/human-examples.md) first. That file holds passages from public specs written by hand, with the habits the writers share. A model learns more from those passages than from the rules below.
+
 The rules are about words, not files. The rules apply to every container that holds text a person reads, from a Word document to a table cell or a commit message. Load this skill for the words even when another skill owns the layout or the code.
 
 The rules cover the sentences you write. Keep text you copy exactly as its source has it:
@@ -34,13 +36,13 @@ The rules cover the sentences you write. Keep text you copy exactly as its sourc
 Every sentence and paragraph you write has this shape:
 
 1. **One idea per sentence, and sentences of mixed length.** Average under 20 words. A sentence over 30 words needs a reason, such as one chain of reasoning that would break if split. Join two short sentences that state one thought. Keep a cause, a concession and its effect in one sentence with "because," "although," "so," or "which."
-2. **A named subject and an active verb.** "The job fails twice a month," not "failures are experienced." Once the subject is named, a pronoun may carry it through the next sentences. Name the subject again when two things could be meant.
+2. **A named subject and an active verb.** Say who decided, who believes and who does not know: "we chose," "I think," "we have not measured this."  "The job fails twice a month," not "failures are experienced." Once the subject is named, a pronoun may carry it through the next sentences. Name the subject again when two things could be meant.
 3. **Literal words.** If a phrase stands for something, write the something. If you cannot say what a metaphor stands for, delete it. Terms of the trade are literal to their readers, so keep them: backpressure, blast radius, fan-out, hot path, tail latency.
 4. **Specific over evaluative.** Replace "significant," "robust," "seamless," "structural" with the number, the mechanism, or the consequence.
 5. **Paragraphs of two to four sentences,** one topic each. Break at every change of subject.
 6. **Numbers and comparisons of three or more items go in a table,** not a sentence.
 7. **One term per thing, defined on first use.** Give each acronym and internal system name a short definition the first time it appears: "IGW, the ingest gateway that writes the audit log." Say what a change does, not only its number: "PR 4821, which adds request IDs to the audit log." Then use that one term for the whole document, never "pipeline," "system," and "platform" for the same component. In a document longer than about five pages, fix the terms in a short table near the start.
-8. **No em-dashes, no semicolons.** Use a period or a comma. Parenthetical asides become their own sentence or get cut.
+8. **No em-dashes, no semicolons.** Use a period or a comma. A parenthesis is fine for a unit, a count, an identifier or a short qualification the reader needs in passing. A longer aside becomes its own sentence or gets cut.
 9. **No preamble.** Delete sentences that announce content, such as "This document describes," "It is worth noting," and "Importantly."
 10. **Hedge only with a condition or a number.** "May fail" becomes "fails when X" or "fails about twice a month."
 11. **No placeholders and no invented facts.** Write the value when you have it. When you do not, write "unknown" and what would settle it. On a live project, name who supplies the value and by when. Working from fixed sources, name where you looked. Never make up a number, a name, or a date to fill a gap. In a design doc, a labeled assumption is fine, and so is a value marked "Proposed" or "To be named." The label tells the reader the value is not settled.
@@ -91,7 +93,7 @@ Facts about a person, team, product, or organization come only from the source m
 
 After drafting, make one pass and fix everything you find:
 
-- Run `python3 scripts/lint-prose.py <file>` on a Markdown or text file. The path is relative to this skill's directory. The script flags dashes, semicolons, parentheses, sentences over 30 words and an average over 20 words. It also flags three sentences in a row with the same opening words, and more contrast frames than the budget allows. The script skips code, quotations, bold UI labels, front matter, and link targets. Fix every dash and semicolon finding. A finding about length, openers or contrast frames is a request to reread the passage. Change the passage unless the sentence is already the clearest way to say the thing.
+- Run `python3 scripts/lint-prose.py <file>` on a Markdown or text file. The path is relative to this skill's directory. The script flags dashes, semicolons, sentences over 30 words and an average over 20 words. It also flags three sentences in a row with the same opening words, and more contrast frames than the budget allows. The script skips code, quotations, bold UI labels, front matter, and link targets. Fix every dash and semicolon finding. A finding about length, openers or contrast frames is a request to reread the passage. Change the passage unless the sentence is already the clearest way to say the thing.
 - For text the script cannot read, such as a slide or a UI string, find every sentence over 30 words and check that its length is needed.
 - Read the whole text once, start to end, for rhythm. Look for a run of short sentences with the same subject, and join or vary them.
 - Scan for metaphors and figurative verbs. Replace each with the literal statement.

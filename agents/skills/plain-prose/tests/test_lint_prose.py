@@ -49,9 +49,12 @@ class Punctuation(LintCase):
     def test_semicolon_is_flagged_but_entities_are_not(self):
         self.assertEqual(self.rules("The job runs nightly; the log grows.\n\nSales &amp; finance read it.\n"), ["semicolon"])
 
-    def test_parenthesis_is_flagged_but_link_targets_and_list_markers_are_not(self):
+    def test_parenthesis_passes(self):
         text = "The job (a cron task) fails.\n\nSee the [runbook](https://example.com/run(book)).\n\n1) Open the app.\n"
-        self.assertEqual(self.rules(text), ["parenthesis"])
+        self.assertEqual(self.rules(text), [])
+
+    def test_block_quote_is_exempt(self):
+        self.assertEqual(self.rules("The source says this.\n\n> It works \u2014 mostly; see below.\n\nThe job runs.\n"), [])
 
 
 class Exemptions(LintCase):
