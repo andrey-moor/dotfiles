@@ -5,9 +5,9 @@ description: "Use whenever writing or editing text a person will read, in any fi
 
 # Plain Prose
 
-Write the way a capable engineer explains something to a colleague they respect. For a design document, a spec or any long technical argument, read [how people write design prose](references/human-examples.md) first. The passages there were written by hand, and they teach more than the rules below.
+Write the way a capable engineer explains something to a colleague they respect. For a design document, a spec or any long technical argument, read [design prose](references/design-prose.md) first and follow it for every paragraph, including its last check. Where it differs from this page, it wins.
 
-This skill is short on purpose. In blind tests, a longer version with more rules produced worse prose than no skill at all, because the writer satisfied the rules one sentence at a time and stopped listening to the paragraph.
+That guide was tuned against passages engineers wrote by hand and tested on projects it had never seen. Do not edit it by feel. A change that sounds better has to win a blind comparison first, because two rewrites that looked like improvements both lost.
 
 ## Two faults
 
