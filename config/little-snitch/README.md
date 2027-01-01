@@ -40,6 +40,23 @@ went because Pro++ contains all of it. The ph00lt0 rule file went because it
 blocks whole hosting and tooling domains. `scripts/check-list-urls` fails when
 an address in the seed stops answering, and CI runs it every week.
 
+## Own rules: block-sift.lsrules
+
+`block-sift.lsrules` is a rule group this repo publishes itself. It denies
+the Sift fraud tracker that Claude Desktop and claude.ai load through
+`s-cdn.anthropic.com`, a host name that is an alias for Sift's
+`hexagon-cdn.com`. Sift's page-view beacon carries the page title, the
+account and a device fingerprint
+([evidence](https://github.com/DavidBellamy/claude-sift-beacon-evidence)).
+On 2026-12-31 behemoth's Claude Desktop cache held five such beacons, with
+page names only.
+
+Little Snitch subscribes to it by its GitHub address, like the lists, so the
+seed carries it:
+`https://raw.githubusercontent.com/andrey-moor/dotfiles/main/config/little-snitch/block-sift.lsrules`.
+It holds deny rules only. If Claude Desktop stops working, turn the group off
+in the Rules window first.
+
 ## Using it
 
 `docs/new-mac.md`, section Little Snitch lists, has the steps. In short:

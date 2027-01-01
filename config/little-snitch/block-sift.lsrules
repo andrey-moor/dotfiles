@@ -1,0 +1,18 @@
+{
+  "name": "Block Sift",
+  "description": "Denies the Sift fraud tracker that Claude Desktop and claude.ai load through s-cdn.anthropic.com, an alias for Sift's hexagon-cdn.com. Its page-view beacon sends the page title, the account and a device fingerprint. Source: dotfiles config/little-snitch/README.md.",
+  "rules": [
+    {
+      "action": "deny",
+      "process": "any",
+      "remote-hosts": ["s-cdn.anthropic.com"],
+      "notes": "Sift's script and beacon under an Anthropic host name"
+    },
+    {
+      "action": "deny",
+      "process": "any",
+      "remote-domains": ["hexagon-cdn.com", "hexagon-analytics.com"],
+      "notes": "Sift's own domains"
+    }
+  ]
+}

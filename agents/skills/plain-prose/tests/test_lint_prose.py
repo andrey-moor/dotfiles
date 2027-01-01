@@ -49,9 +49,12 @@ class Punctuation(LintCase):
     def test_semicolon_is_flagged_but_entities_are_not(self):
         self.assertEqual(self.rules("The job runs nightly; the log grows.\n\nSales &amp; finance read it.\n"), ["semicolon"])
 
-    def test_parenthesis_is_flagged_but_link_targets_and_list_markers_are_not(self):
+    def test_parenthesis_passes(self):
         text = "The job (a cron task) fails.\n\nSee the [runbook](https://example.com/run(book)).\n\n1) Open the app.\n"
-        self.assertEqual(self.rules(text), ["parenthesis"])
+        self.assertEqual(self.rules(text), [])
+
+    def test_block_quote_is_exempt(self):
+        self.assertEqual(self.rules("The source says this.\n\n> It works \u2014 mostly; see below.\n\nThe job runs.\n"), [])
 
 
 class Exemptions(LintCase):
@@ -73,14 +76,15 @@ class Exemptions(LintCase):
 
 class Sentences(LintCase):
     def test_long_sentence_is_flagged_with_its_count(self):
-        findings = self.findings(LONG_SENTENCE + "\n")
+        findings = self.findings(LONG_SENTENCE + "\n", "--max-words", "25")
         self.assertEqual(len(findings), 1, findings)
         self.assertIn("long-sentence", findings[0])
         self.assertIn("28 words", findings[0])
 
     def test_sentence_at_the_limit_passes(self):
-        twenty_five = " ".join(["word"] * 24) + " end."
-        self.assertEqual(self.rules(twenty_five + "\n"), [])
+        thirty = " ".join(["word"] * 29) + " end."
+        self.assertEqual(self.rules(thirty + "\n"), [])
+        self.assertEqual(self.rules("word " + thirty + "\n"), ["long-sentence"])
 
     def test_max_words_option(self):
         self.assertEqual(self.lint("One two three four five six.\n", "--max-words", "5").returncode, 1)
@@ -95,7 +99,7 @@ class Sentences(LintCase):
 
     def test_period_inside_a_quote_does_not_end_the_sentence(self):
         text = 'Choose "Settings. Advanced" and then the export tab opens with every option that the routine needs for the nightly run to finish today for every team.\n'
-        findings = self.findings(text)
+        findings = self.findings(text, "--max-words", "25")
         self.assertEqual([f for f in findings if f.startswith("long-sentence")].__len__(), 1, findings)
 
     def test_bold_lead_in_ends_its_sentence(self):
@@ -113,10 +117,10 @@ class Sentences(LintCase):
 
     def test_paragraph_lines_join_into_one_sentence(self):
         text = "The export job reads every new item from each source\nand writes one file per item into the export folder\nbefore it records where the run stopped today, every night.\n"
-        findings = self.findings(text)
+        findings = self.findings(text, "--max-words", "25")
         self.assertEqual(len(findings), 1, findings)
         self.assertTrue(findings[0].startswith("long-sentence"))
-        self.assertIn("doc.md:1:", self.lint(text).stdout)
+        self.assertIn("doc.md:1:", self.lint(text, "--max-words", "25").stdout)
 
     def test_table_cells_skip_length_but_not_punctuation(self):
         text = "| Step | Result |\n|---|---|\n| " + LONG_SENTENCE + " | Done — ok |\n"
@@ -126,8 +130,22 @@ class Sentences(LintCase):
         text = "| Command | Description |\n| --- | --- |\n| `grep x file | wc -l; echo done` | Counts matches |\n| a \\| b | Escaped pipe stays in one cell; flagged |\n"
         self.assertEqual(self.rules(text), ["semicolon"])
 
-    def test_sentence_starting_with_it_is_flagged(self):
-        self.assertEqual(self.rules("The probe runs on every request. It writes the snapshot.\n"), ["pronoun"])
+    def test_pronoun_that_follows_its_subject_passes(self):
+        self.assertEqual(self.rules("The probe runs on every request. It writes the snapshot.\n"), [])
+
+    def test_three_sentences_with_the_same_opener_are_flagged_once(self):
+        text = "The draft names no owner. The draft gives no date. The draft lists two options. The draft ends there.\n"
+        self.assertEqual(self.rules(text), ["repeated-opener"])
+
+    def test_two_sentences_with_the_same_opener_pass(self):
+        self.assertEqual(self.rules("The draft names no owner. The draft gives no date. A reviewer asked for both.\n"), [])
+
+    def test_contrast_frames_over_budget_are_flagged(self):
+        text = "The job is slow rather than broken.\n\nThe fix is a cache instead of a rewrite.\n\nThe cost is not just time.\n"
+        self.assertEqual(self.rules(text), ["contrast-frames"])
+
+    def test_contrast_frames_within_budget_pass(self):
+        self.assertEqual(self.rules("The job is slow rather than broken.\n\nThe fix is a cache instead of a rewrite.\n"), [])
 
     def test_high_average_is_flagged_once(self):
         sentence = " ".join(["word"] * 22) + " end."
